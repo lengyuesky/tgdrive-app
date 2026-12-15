@@ -34,6 +34,8 @@ function outer(bootstrap, profile) {
     const bytes = new TextEncoder().encode(JSON.stringify(config))
     iframe.src = '/page/index.html#tgdrive=' + btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
     document.body.style.margin = '0'; document.body.append(iframe)
+    window.__tgdriveBackDepth = 0
+    window.__tgdriveSendBack = () => { window.__tgdriveBackDepth = Math.max(0, window.__tgdriveBackDepth - 1); iframe.contentWindow.postMessage({ type: 'notice', channel, nonce: config.ui_nonce, notice: { event: 'ui.back' } }, '*') }
     let closeTimer
     const reply = (message, value) => iframe.contentWindow?.postMessage({ type: 'response', channel, nonce: config.ui_nonce, id: message.id, result: { status: 'ok', value } }, '*')
     const finish = async () => { clearTimeout(closeTimer); iframe.remove(); await fetch(base + '/session', { method: 'DELETE', headers: { Authorization: 'Bearer ' + config.session_token } }); document.body.textContent = '已返回网盘，后台任务继续。' }
@@ -49,6 +51,7 @@ function outer(bootstrap, profile) {
         iframe.contentWindow.postMessage({ type: 'notice', channel, nonce: config.ui_nonce, notice: { event: 'ui.before_close', data: { close_id: 'browser-close', deadline_ms: 2000 } } }, '*')
         closeTimer = setTimeout(finish, 2000)
       } else if (method === 'ui.closed') { reply(message, { type: 'acknowledged' }); await finish() }
+      else if (method === 'ui.set_back_depth') { window.__tgdriveBackDepth = message.request.params.depth; reply(message, { type: 'acknowledged' }) }
       else if (['ui.set_title', 'ui.set_immersive', 'ui.task'].includes(method)) reply(message, { type: 'acknowledged' })
     })
   }
@@ -172,7 +175,20 @@ try {
     await frame.locator('#results-next').scrollIntoViewIfNeeded(); await frame.locator('#results-next').click()
     await frame.locator('#results-page').filter({ hasText: '第 2 页' }).waitFor()
     assert.ok(await frame.locator('#results .result-row').count() <= 50)
-    await frame.locator('#results button').first().click(); await frame.locator('#detail-actors .detail-row').first().waitFor()
+    await frame.locator('#results button').first().click()
+    await frame.locator('#detail-actors .detail-row').first().waitFor()
+    await expect.poll(() => page.evaluate(() => window.__tgdriveBackDepth)).toBe(1)
+    await page.evaluate(() => window.__tgdriveSendBack())
+    await expect(frame.locator('#detail-panel')).toBeHidden()
+    await expect.poll(() => page.evaluate(() => window.__tgdriveBackDepth)).toBe(0)
+    await frame.locator('#results button').first().click()
+    await frame.locator('#detail-actors .detail-row').first().waitFor()
+    await expect.poll(() => page.evaluate(() => window.__tgdriveBackDepth)).toBe(1)
+    await frame.locator('#close-detail').click()
+    await expect(frame.locator('#detail-panel')).toBeHidden()
+    await expect.poll(() => page.evaluate(() => window.__tgdriveBackDepth)).toBe(0)
+    await frame.locator('#results button').first().click()
+    await frame.locator('#detail-actors .detail-row').first().waitFor()
     await frame.locator('#actor-next').click(); await frame.locator('#actor-page').filter({ hasText: '第 2 页' }).waitFor()
     assert.equal(await frame.locator('#detail-actors .detail-row').count(), 10)
     await frame.getByRole('button', { name: '操作记录', exact: true }).click()

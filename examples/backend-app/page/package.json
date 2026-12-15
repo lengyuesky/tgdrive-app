@@ -4,5 +4,7 @@
   "license": "MIT",
   "private": true,
   "type": "module",
-  "dependencies": { "@tgdrive/page-sdk": "1.0.1" }
+  "dependencies": {
+    "@tgdrive/page-sdk": "1.1.0"
+  }
 }

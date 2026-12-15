@@ -14,7 +14,7 @@ export function uiTitle(value: string): string {
   return title
 }
 
-export type ReaderUi = Pick<PageUi, 'setImmersive' | 'setTitle' | 'pickDirectory' | 'requestScope' | 'task' | 'close' | 'onNotice' | 'beforeClose'>
+export type ReaderUi = Pick<PageUi, 'setImmersive' | 'setTitle' | 'pickDirectory' | 'requestScope' | 'task' | 'close' | 'onNotice' | 'beforeClose'> & Partial<Pick<PageUi, 'registerBackHandler'>>
 export interface PageRuntime { host: HostClient; ui: ReaderUi; context: PageContext; dispose(): void }
 export type EventListener = (data: unknown) => void | Promise<void>
 /** 选择目录不等于授权，只在明确被拒绝时请求主人确认，然后重读相同 ID。 */

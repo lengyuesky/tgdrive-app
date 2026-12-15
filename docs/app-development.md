@@ -37,10 +37,10 @@ NOTICE
 
 ## 2. 页面 SDK 是普通锁定依赖
 
-源码依赖 `@tgdrive/page-sdk` 的确定版本，随页面一起编译。当前仓库使用 npm workspace 和根 package-lock.json 锁定 1.0.1；独立应用也应提交自己的锁文件。不能在运行时加载 CDN，也不由打包器注入 SDK 或宿主源码。
+源码依赖 `@tgdrive/page-sdk` 的确定版本，随页面一起编译。当前仓库使用 npm workspace 和根 package-lock.json 锁定 1.1.0；独立应用也应提交自己的锁文件。不能在运行时加载 CDN，也不由打包器注入 SDK 或宿主源码。
 
 ```json
-{ "dependencies": { "@tgdrive/page-sdk": "1.0.1" } }
+{ "dependencies": { "@tgdrive/page-sdk": "1.1.0" } }
 ```
 
 ```ts

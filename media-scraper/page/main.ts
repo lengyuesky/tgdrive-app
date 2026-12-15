@@ -7,7 +7,7 @@ try {
   const app = createPageApp(), mobile = window.matchMedia('(max-width:700px), (pointer:coarse)')
   let view: ScraperView
   const page = new ScraperPage(app.host, app.ui, app.context, () => view?.render())
-  view = new ScraperView(page, () => app.ui.close())
+  view = new ScraperView(page, () => app.ui.close(), close => app.ui.registerBackHandler(close))
   document.documentElement.dataset.theme = app.context.theme
   const immersive = (active = mobile.matches, signal?: AbortSignal) => app.ui.setImmersive({ active, background: document.documentElement.dataset.theme === 'dark' ? '#000000' : '#f2f2f7' }, { signal })
   const theme = app.ui.onNotice(notice => {

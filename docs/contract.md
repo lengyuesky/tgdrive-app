@@ -846,7 +846,7 @@ postMessage 没有 HTTP/RPC/字节传输桥，也不提供 MessagePort 数据面
 
 响应 type=response，带原 id，result 为 `{status:"ok",value:UiValue}` 或 `{status:"error",error:ApiError}`。同一页面最多 32 个待应答界面请求，普通 UI 最大 5 分钟；同一时间只开一个选择/授权窗口。未知方法返回 capability_unavailable，不当作文件请求执行。
 
-通知 type=notice：ui.theme_changed{theme:light/dark}；ui.task_cancel{task_id}；ui.before_close{close_id,deadline_ms:2000}；ui.back（无 data，宿主已消耗一条应用内历史项，应用应关闭最上层并重新报告 depth）。页面 SDK 提供 `registerBackHandler(close)`：每个可返回/关闭的界面层登记关闭函数并在应用自行关闭时调用返回的释放函数；SDK 负责合并并报告 depth。旧宿主返回 capability_unavailable 时 SDK 静默退化，完全不做历史管理，应用不得因此提高最低 contract.minor。应用不得在沙箱 iframe 中自行 pushState 表示内部层级；所有应用层级的返回历史由宿主顶层文档统一代管。关闭/切换前页面通过直接 HTTP 保存进度，最多 2 秒后宿主继续关闭，强制关闭浏览器不保证最后一笔保存。
+通知 type=notice：ui.theme_changed{theme:light/dark}；ui.task_cancel{task_id}；ui.before_close{close_id,deadline_ms:2000}；ui.back（无 data，宿主已消耗一条应用内历史项，应用应关闭最上层并重新报告 depth）。页面 SDK 提供 `registerBackHandler(close)`：每个可返回/关闭的界面层登记关闭函数并在应用自行关闭时调用返回的释放函数；SDK 负责合并并报告 depth。收到 `ui.before_close` 后，SDK 在应答 `ui.closed` 前会回退页面 iframe 自身超出初始化基线的历史项，避免旧页面误用 `pushState` 后留下宿主不可见的返回步骤。旧宿主返回 capability_unavailable 时 SDK 静默退化，完全不做历史管理，应用不得因此提高最低 contract.minor。应用不得在沙箱 iframe 中自行 pushState 表示内部层级；所有应用层级的返回历史由宿主顶层文档统一代管。关闭/切换前页面通过直接 HTTP 保存进度，最多 2 秒后宿主继续关闭，强制关闭浏览器不保证最后一笔保存。
 
 宿主外壳在保存宽限结束后、移除 iframe 时，使用 LaunchPageResponse.bootstrap.session_token 调用 DELETE `/admin/api/apps/v1/self/session`，仅撤销该页面而不是整个安装 generation。页面 SDK 主动关闭时先保存，再通过 ui.close 请求外壳关闭；也可先用当前页面令牌调用 DELETE 独立撤销能力，ui.close/ui.closed 仍只负责当前界面的退出确认，不恢复 HTTP 能力。重复关闭得到 401 session_expired/unauthorized 可视为会话已不可用，不应回退成撤销整个应用。该 DELETE 不经 postMessage 转发，不增加界面 RPC 或能力名。
 

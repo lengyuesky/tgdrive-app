@@ -50,7 +50,7 @@ import { HomeView } from './ui/home'
 import { LibraryView } from './ui/library-view'
 import { DetailView } from './ui/detail-view'
 import { MeView } from './ui/me-view'
-import { showConfirmModal } from './ui/modals'
+import { setModalBackRegistrar, showConfirmModal } from './ui/modals'
 import { showShelfModal } from './ui/shelves'
 import { icon } from '@tgdrive/ui/icons'
 import '@tgdrive/ui/base.css'
@@ -81,6 +81,10 @@ interface Bookmark {
 export async function startApp(options: AppOptions, runtime: PageRuntime = createPageApp()) {
   const { host, ui, context } = runtime
   const root = document.getElementById('app')!
+  const registerBack = (close: () => void | Promise<void>) => ui.registerBackHandler?.(close) ?? (() => {})
+  let releaseBookBack: (() => void) | undefined, releaseDetailBack: (() => void) | undefined, releasePanelBack: (() => void) | undefined, releaseSearchBack: (() => void) | undefined
+  const clearBackRelease = (release: (() => void) | undefined) => { release?.(); return undefined }
+  const resetModalBack = setModalBackRegistrar(close => registerBack(close))
 
   root.innerHTML = `
     <p id="notice" role="alert" hidden></p>
@@ -445,6 +449,9 @@ export async function startApp(options: AppOptions, runtime: PageRuntime = creat
     const active = ++routeGeneration
     if (currentView === 'library') libraryView?.getState()
     if (currentView && currentView !== 'detail') previousView = currentView
+    if (view === 'detail' && !releaseDetailBack) releaseDetailBack = registerBack(() => switchView(previousView))
+    if (view !== 'detail') releaseDetailBack = clearBackRelease(releaseDetailBack)
+    if (view !== 'me') meView?.clearBackHistory()
     currentView = view
     homeSection.hidden = view !== 'home'
     librarySection.hidden = view !== 'library'
@@ -545,10 +552,9 @@ export async function startApp(options: AppOptions, runtime: PageRuntime = creat
     itemOrUnit: CatalogItem | { unit: ReadingUnit; work?: Work }
   ) => {
     routeGeneration++
-    if (currentView) {
-      previousView = currentView
-    }
+    if (currentView) previousView = currentView
     currentView = 'detail'
+    if (!releaseDetailBack) releaseDetailBack = registerBack(() => switchView(previousView))
 
     homeSection.hidden = true
     librarySection.hidden = true
@@ -677,7 +683,16 @@ export async function startApp(options: AppOptions, runtime: PageRuntime = creat
       void navigate(() => view!.turn(actualDelta)).catch(report)
     },
     error: report,
-    onPanelChange: (panel) => { readerNav?.onPanelChange(panel === 'navigation'); if (panel !== 'navigation') bodySearch?.stop() },
+    onPanelChange: (panel) => {
+      readerNav?.onPanelChange(panel === 'navigation')
+      if (panel !== 'navigation') {
+        bodySearch?.stop()
+        get<HTMLDetailsElement>('body-search').open = false
+        releaseSearchBack = clearBackRelease(releaseSearchBack)
+      }
+      if (panel && !releasePanelBack) releasePanelBack = registerBack(() => chrome?.closePanel())
+      else if (!panel) releasePanelBack = clearBackRelease(releasePanelBack)
+    },
   })
 
   readerNav = new ReaderNavigation({
@@ -692,6 +707,11 @@ export async function startApp(options: AppOptions, runtime: PageRuntime = creat
   })
 
   bodySearch = new BodySearch(get('body-search'), () => view, navigate, () => chrome?.closePanel())
+  const bodySearchDetails = get<HTMLDetailsElement>('body-search')
+  bodySearchDetails.addEventListener('toggle', () => {
+    if (bodySearchDetails.open && !releaseSearchBack) releaseSearchBack = registerBack(() => { bodySearchDetails.open = false; bodySearch?.stop() })
+    else if (!bodySearchDetails.open) releaseSearchBack = clearBackRelease(releaseSearchBack)
+  })
 
   const applyTheme = () => {
     document.body.dataset.theme =
@@ -960,6 +980,7 @@ export async function startApp(options: AppOptions, runtime: PageRuntime = creat
   }
 
   async function closeReader() {
+    releaseBookBack = clearBackRelease(releaseBookBack)
     capture()
     const previous = store
     canSave = false
@@ -1037,6 +1058,7 @@ export async function startApp(options: AppOptions, runtime: PageRuntime = creat
 
   /** 打开正文阅读器（从图书/漫画卡片、详情开始阅读按钮、按需目录或首页续读卡调用） */
   async function openReader(nodeId: NodeId, targetLocation?: Location) {
+    releaseBookBack = clearBackRelease(releaseBookBack)
     capture()
     library.pause()
 
@@ -1212,6 +1234,7 @@ export async function startApp(options: AppOptions, runtime: PageRuntime = creat
       canSave = true
       capture(true)
       chrome?.opened()
+      releaseBookBack = registerBack(() => closeReader())
     } catch (error) {
       owned?.destroy()
       if (active === bookGeneration && !isAbort(error)) {
@@ -1691,6 +1714,11 @@ export async function startApp(options: AppOptions, runtime: PageRuntime = creat
       document.removeEventListener('visibilitychange', onVisibility)
       offTheme()
       offClose()
+      resetModalBack()
+      releaseBookBack = clearBackRelease(releaseBookBack)
+      releaseDetailBack = clearBackRelease(releaseDetailBack)
+      releasePanelBack = clearBackRelease(releasePanelBack)
+      releaseSearchBack = clearBackRelease(releaseSearchBack)
       runtime.dispose()
       clearTimeout(noticeTimer)
     },

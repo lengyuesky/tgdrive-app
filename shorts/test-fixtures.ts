@@ -15,9 +15,20 @@ export function deferred<T = void>() { let resolve!: (value: T | PromiseLike<T>)
 export const fileId = (index: number) => String(index + 2)
 export function testUi() {
   const notices = new Set<(notice: UiNotice) => unknown>(), handlers = new Set<(signal: AbortSignal) => unknown>()
-  const ui: ShortsUi = { setImmersive: vi.fn(async () => {}), setTitle: vi.fn(async () => {}), pickDirectory: vi.fn(async () => null), requestScope: vi.fn(async () => null), task: vi.fn(async () => {}), close: vi.fn(async () => { await Promise.all([...handlers].map(handler => handler(AbortSignal.timeout(LIMITS.UI_CLOSE_GRACE_MILLIS)))) }), onNotice: listener => { notices.add(listener); return () => notices.delete(listener) }, beforeClose: handler => { handlers.add(handler); return () => handlers.delete(handler) } }
-  const emitUi = async (notice: UiNotice) => { await Promise.all([...notices].map(listener => listener(notice))); if (notice.event === 'ui.before_close') await Promise.all([...handlers].map(handler => handler(AbortSignal.timeout(notice.data.deadline_ms)))) }
-  return { ui, emitUi }
+  const backHandlers: Array<{ close: () => void | Promise<void> }> = []
+  const backDepths: number[] = []
+  const ui: ShortsUi = {
+    setImmersive: vi.fn(async () => {}), setTitle: vi.fn(async () => {}), pickDirectory: vi.fn(async () => null), requestScope: vi.fn(async () => null), task: vi.fn(async () => {}),
+    registerBackHandler: vi.fn(close => { const entry = { close }; backHandlers.push(entry); backDepths.push(backHandlers.length); return () => { const index = backHandlers.indexOf(entry); if (index >= 0) { backHandlers.splice(index, 1); backDepths.push(backHandlers.length) } } }),
+    close: vi.fn(async () => { await Promise.all([...handlers].map(handler => handler(AbortSignal.timeout(LIMITS.UI_CLOSE_GRACE_MILLIS)))) }),
+    onNotice: listener => { notices.add(listener); return () => notices.delete(listener) }, beforeClose: handler => { handlers.add(handler); return () => handlers.delete(handler) },
+  }
+  const emitUi = async (notice: UiNotice) => {
+    if (notice.event === 'ui.back') { const entry = backHandlers.pop(); if (entry) { backDepths.push(backHandlers.length); await entry.close() }; return }
+    await Promise.all([...notices].map(listener => listener(notice)))
+    if (notice.event === 'ui.before_close') await Promise.all([...handlers].map(handler => handler(AbortSignal.timeout(notice.data.deadline_ms))))
+  }
+  return { ui, emitUi, backDepths, backDepth: () => backHandlers.length }
 }
 export async function fixture(options: { poster?: Promise<string>; preview?: (path: string) => Promise<string>; autoplayError?: string; paged?: number; source?: Source; launchIndex?: number; thumbnail?: boolean; nodes?: SeedNode[]; initialize?: (host: MemoryHost) => Promise<void>; start?: boolean } = {}) {
   const html = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'page/index.html'), 'utf8')
@@ -63,7 +74,7 @@ export async function fixture(options: { poster?: Promise<string>; preview?: (pa
   }
   const emitEvent = async (event: string, data: unknown) => { events.push({ event, cursor: `event-${++eventSequence}`, occurred_at: Date.now(), data: data as JsonValue }); wake?.(); await new Promise(resolve => setTimeout(resolve, 0)) }
   for (const event of ['files.changed', 'scope.changed', 'sync.required', 'kv.changed', 'app.changed']) listeners.set(event, data => emitEvent(event, data))
-  const { ui, emitUi } = testUi()
+  const { ui, emitUi, backDepth, backDepths } = testUi()
   const context: PageContext = { contract: { major: 1, minor: 0 }, app: { id: 'shorts', name: '短视频', version: '2.0.0', generation: 'g1' }, host_origin: 'https://test.invalid', api_base: '/admin/api/apps/v1/self', backend_base: null, ui_nonce: 'nonce', theme: 'light', launch: options.launchIndex === undefined ? { action: 'browse' } : { action: 'open', file: files[options.launchIndex]! } }
   const runtime: ShortsRuntime = { host, ui, context, dispose: vi.fn() }
   let app: ReturnType<typeof startShorts> | undefined
@@ -80,5 +91,5 @@ export async function fixture(options: { poster?: Promise<string>; preview?: (pa
     await settle()
   }
   if (options.start !== false) await start()
-  return { host, runtime, ui, emitUi, emitEvent, mobile, video, play, random, stat, kvPut, kvGet, kvDelete, kvList, changes, urls, native, issued, close: vi.mocked(ui.close), click, listeners, files, start, loaded, app: () => app!, visibility: async (value: boolean) => { hidden = value; document.dispatchEvent(new Event('visibilitychange')); await settle() } }
+  return { host, runtime, ui, emitUi, backDepth, backDepths, emitEvent, mobile, video, play, random, stat, kvPut, kvGet, kvDelete, kvList, changes, urls, native, issued, close: vi.mocked(ui.close), click, listeners, files, start, loaded, app: () => app!, visibility: async (value: boolean) => { hidden = value; document.dispatchEvent(new Event('visibilitychange')); await settle() } }
 }

@@ -2,6 +2,23 @@ import { expect, it, vi } from 'vitest'
 import { SAMPLE_SIZE, BACKTRACK_LIMIT } from './queue'
 import { deferred, fileId, fixture, settle } from './test-fixtures'
 
+it('设置弹窗登记返回层，系统返回和关闭按钮都正确释放', async () => {
+  const x = await fixture()
+  await x.click('settings')
+  expect(x.backDepth()).toBe(1)
+  expect(x.backDepths.at(-1)).toBe(1)
+  await x.emitUi({ event: 'ui.back' })
+  expect(document.querySelector('.shorts-modal')).toBeNull()
+  expect(x.backDepth()).toBe(0)
+
+  await x.click('settings')
+  expect(x.backDepth()).toBe(1)
+  document.querySelector<HTMLButtonElement>('.shorts-dialog button[aria-label="关闭面板"]')!.click()
+  await settle()
+  expect(document.querySelector('.shorts-modal')).toBeNull()
+  expect(x.backDepth()).toBe(0)
+})
+
 it('封面请求迟迟未完成时，视频仍立即开始播放，票据可直接使用相对路径', async () => {
   const poster = deferred<string>(), x = await fixture({ poster: poster.promise })
   expect(x.video.getAttribute('src')).toBe(x.issued.get(fileId(0))![0]); expect(x.video.getAttribute('src')).toMatch(/^\/admin\//)

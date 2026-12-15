@@ -22,8 +22,9 @@ export class ScraperView {
   private dirty = false
   private conflict = false
   private detailStamp = ''
+  private releaseDetailBack?: () => void
 
-  constructor(private readonly page: ScraperPage, private readonly exit: () => Promise<void>) {
+  constructor(private readonly page: ScraperPage, private readonly exit: () => Promise<void>, private readonly registerBack: (close: () => void) => () => void = () => () => {}) {
     const back = document.createElement('span'); back.innerHTML = icon('back'); button('exit').prepend(back)
     const on = (id: string, action: (event: Event) => unknown, event = 'click') => $(id).addEventListener(event, value => {
       try { void Promise.resolve(action(value)).catch(error => page.fail(error)) } catch (error) { page.fail(error) }
@@ -122,7 +123,10 @@ export class ScraperView {
   }
   private details(): void {
     const detail = this.page.detail
-    show('detail-panel', !!detail || this.page.detailLoading)
+    const visible = !!detail || this.page.detailLoading
+    if (visible && !this.releaseDetailBack) this.releaseDetailBack = this.registerBack(() => this.page.closeDetail())
+    else if (!visible && this.releaseDetailBack) { this.releaseDetailBack(); this.releaseDetailBack = undefined }
+    show('detail-panel', visible)
     text($('detail-status'), this.page.detailLoading ? '正在读取明细…' : detail ? `${stateName(detail.item.state)}${detail.item.reason ? ` · ${detail.item.reason}` : ''}` : '')
     if (!detail) { this.detailStamp = ''; for (const id of ['detail-steps', 'detail-actors', 'detail-attempts']) $(id).replaceChildren(); return }
     text($('detail-title'), detail.item.files.map(file => file.name).join('、'))
@@ -192,5 +196,5 @@ export class ScraperView {
     text($('observation-error'), page.observationError); show('observation-error', !!page.observationError)
     text($('message-text'), page.message); show('message', !!page.message)
   }
-  dispose(): void { this.events.abort(); this.clearToken() }
+  dispose(): void { this.events.abort(); this.releaseDetailBack?.(); this.releaseDetailBack = undefined; this.clearToken() }
 }

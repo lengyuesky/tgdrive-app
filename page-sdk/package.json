@@ -1,10 +1,13 @@
 {
   "name": "@tgdrive/page-sdk",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "license": "MIT",
   "type": "module",
   "description": "应用页面的类型化宿主客户端和界面通道，无运行时依赖",
-  "files": ["dist", "NOTICE"],
+  "files": [
+    "dist",
+    "NOTICE"
+  ],
   "exports": {
     ".": {
       "types": "./dist/page-sdk/src/index.d.ts",

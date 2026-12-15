@@ -4,7 +4,7 @@ import { icon } from '@tgdrive/ui'
 import { RandomQueue } from './queue'
 import { DATA_VERSION_KEY, FAVORITES_PREFIX, SETTINGS_KEY, FavoritesStore, SettingsStore, initializeData, reference, contentType, sourceIdentity, within, type FavoriteSnapshot, type SettingsSnapshot, type Source } from './state'
 
-export type ShortsUi = Pick<PageUi, 'setImmersive' | 'setTitle' | 'pickDirectory' | 'requestScope' | 'task' | 'close' | 'onNotice' | 'beforeClose'>
+export type ShortsUi = Pick<PageUi, 'setImmersive' | 'setTitle' | 'pickDirectory' | 'requestScope' | 'task' | 'close' | 'onNotice' | 'beforeClose'> & Partial<Pick<PageUi, 'registerBackHandler'>>
 export interface ShortsRuntime { host: HostClient; ui: ShortsUi; context: PageContext; dispose(): void }
 const aborted = (error: unknown) => (error as { name?: string })?.name === 'AbortError'
 export function sizeText(size: string) {
@@ -42,7 +42,7 @@ export function startShorts(runtime: ShortsRuntime = createPageApp()) {
   let messageTimer: ReturnType<typeof setTimeout> | undefined, bufferingTimer: ReturnType<typeof setTimeout> | undefined
   let prepared: { key: string; at: number; promise: Promise<MediaUrl>; controller: AbortController; value?: MediaUrl } | undefined, warmedGeneration = -1
   let wheelAt = -Infinity, wheelTotal = 0, wheelConsumed = false, touchStart: { x: number; y: number } | null = null, touchMultiple = false, suppressClickUntil = 0
-  let favorite: FavoriteSnapshot | undefined, modal: HTMLElement | undefined, modalFocus: HTMLElement | null = null
+  let favorite: FavoriteSnapshot | undefined, modal: HTMLElement | undefined, modalFocus: HTMLElement | null = null, modalBackRelease: (() => void) | undefined
   let readyResolve!: () => void
   const ready = new Promise<void>(resolve => { readyResolve = resolve })
   const current = () => queue.current
@@ -281,13 +281,14 @@ export function startShorts(runtime: ShortsRuntime = createPageApp()) {
     if ((await host.scope({ signal: lifetime.signal })).scope.mode === 'none' && !await ui.requestScope({ reason: '请为短视频选择允许读取的目录，全部取材只包含这些已授权目录。', preferred_access: 'read_only' }, { signal: lifetime.signal })) return
     await saveSettings({ ...settings.value, source: { type: 'all' } }); closeModal(false); await load(false)
   }
-  function closeModal(resume = true) { modal?.remove(); modal = undefined; modalFocus?.focus(); modalFocus = null; if (resume && wantsPlay) handle(attemptPlay()) }
+  function closeModal(resume = true) { modal?.remove(); modal = undefined; modalBackRelease?.(); modalBackRelease = undefined; modalFocus?.focus(); modalFocus = null; if (resume && wantsPlay) handle(attemptPlay()) }
   function dialog(title: string) {
     closeModal(false); modalFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const overlay = document.createElement('div'), body = document.createElement('section'), header = document.createElement('header'), heading = document.createElement('h2'), close = document.createElement('button')
     overlay.className = 'shorts-modal'; body.className = 'shorts-dialog'; body.dataset.theme = document.documentElement.dataset.hostTheme ?? context.theme; body.setAttribute('role', 'dialog'); body.setAttribute('aria-modal', 'true'); body.setAttribute('aria-label', title)
     heading.textContent = title; close.type = 'button'; close.innerHTML = icon('close'); close.setAttribute('aria-label', '关闭面板'); close.onclick = () => closeModal()
     header.append(heading, close); body.append(header); overlay.append(body); get('shorts-root').append(overlay); modal = overlay
+    modalBackRelease = ui.registerBackHandler?.(() => closeModal())
     overlay.onclick = event => { if (event.target === overlay) closeModal() }; video.pause(); buffering(false); close.focus()
     return body
   }

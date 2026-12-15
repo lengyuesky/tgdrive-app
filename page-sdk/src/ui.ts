@@ -12,13 +12,16 @@ export class PageUi {
   private readonly closeHandlers = new Set<BeforeCloseHandler>()
   private readonly backHandlers: Array<{ close: () => void | Promise<void> }> = []
   private backReportedDepth = 0
+  private backConsumptionSequence = 0
   private backSyncing = false
   private backSyncRequested = false
   private backSupported = true
   private dialog = false
   private closed = false
   private readonly receive: (event: MessageEvent) => void
+  private readonly pageHistoryBaseline: number
   constructor(private readonly frame: Window, private readonly context: PageContext) {
+    this.pageHistoryBaseline = frame.history.length
     this.receive = event => {
       if (event.source !== frame.parent || event.origin !== context.host_origin || !event.data || typeof event.data !== 'object') return
       const incoming = event.data as C.UiMessage
@@ -112,9 +115,10 @@ export class PageUi {
         this.backSyncRequested = false
         const depth = this.backHandlers.length
         if (depth === this.backReportedDepth) continue
+        const consumedBeforeRequest = this.backConsumptionSequence
         try {
           await this.ack({ method: 'ui.set_back_depth', params: { depth } }, { signal: AbortSignal.timeout(2000) })
-          this.backReportedDepth = depth
+          this.backReportedDepth = Math.max(0, depth - (this.backConsumptionSequence - consumedBeforeRequest))
         } catch (error) {
           if (error instanceof HostError && error.code === 'capability_unavailable') this.backSupported = false
           break
@@ -127,6 +131,8 @@ export class PageUi {
     }
   }
   private handleBackNotice(): void {
+    this.backConsumptionSequence++
+    this.backReportedDepth = Math.max(0, this.backReportedDepth - 1)
     const entry = this.backHandlers.pop()
     if (!entry) return
     this.syncBackDepth()
@@ -141,6 +147,28 @@ export class PageUi {
     const signal = AbortSignal.timeout(Math.min(notice.deadline_ms, LIMITS.UI_CLOSE_GRACE_MILLIS))
     const aborted = new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }))
     await Promise.race([Promise.allSettled([...this.closeHandlers].map(handler => Promise.resolve().then(() => handler(signal)))), aborted])
+    if (signal.aborted || this.closed) return
+    await this.restorePageHistory(signal)
     if (!signal.aborted && !this.closed) await this.closedAck(notice.close_id).catch(() => {})
+  }
+  /** 清理仅由本 iframe 创建的 pushState 项，避免关闭后变成宿主的无效返回步骤。 */
+  private async restorePageHistory(signal: AbortSignal): Promise<void> {
+    const depth = this.frame.history.length - this.pageHistoryBaseline
+    if (depth <= 0) return
+    await new Promise<void>(resolve => {
+      let settled = false
+      const finish = () => {
+        if (settled) return
+        settled = true; clearTimeout(timer)
+        this.frame.removeEventListener('popstate', onPopState)
+        signal.removeEventListener('abort', finish)
+        resolve()
+      }
+      const onPopState = () => finish()
+      const timer = setTimeout(finish, 250)
+      this.frame.addEventListener('popstate', onPopState, { once: true })
+      signal.addEventListener('abort', finish, { once: true })
+      try { this.frame.history.go(-depth) } catch { finish() }
+    })
   }
 }

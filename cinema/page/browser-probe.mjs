@@ -77,10 +77,15 @@ function outer(bootstrap) {
     const bytes = new TextEncoder().encode(JSON.stringify(config))
     frame.src = '/page/index.html#tgdrive=' + btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
     document.body.style.margin = '0'; document.body.append(frame)
+    window.__tgdriveBackDepth = 0
+    window.__tgdriveSendBack = () => { window.__tgdriveBackDepth = Math.max(0, window.__tgdriveBackDepth - 1); frame.contentWindow.postMessage({ type: 'notice', channel, nonce: config.ui_nonce, notice: { event: 'ui.back' } }, '*') }
     window.addEventListener('message', event => {
       const message = event.data
       if (event.source !== frame.contentWindow || event.origin !== 'null' || message?.channel !== channel || message.nonce !== config.ui_nonce || message.type !== 'request') return
-      if (['ui.set_title', 'ui.set_immersive', 'ui.task', 'ui.close', 'ui.closed'].includes(message.request.method)) frame.contentWindow.postMessage({ type: 'response', channel, nonce: config.ui_nonce, id: message.id, result: { status: 'ok', value: { type: 'acknowledged' } } }, '*')
+      if (message.request.method === 'ui.set_back_depth') {
+        window.__tgdriveBackDepth = message.request.params.depth
+        frame.contentWindow.postMessage({ type: 'response', channel, nonce: config.ui_nonce, id: message.id, result: { status: 'ok', value: { type: 'acknowledged' } } }, '*')
+      } else if (['ui.set_title', 'ui.set_immersive', 'ui.task', 'ui.close', 'ui.closed'].includes(message.request.method)) frame.contentWindow.postMessage({ type: 'response', channel, nonce: config.ui_nonce, id: message.id, result: { status: 'ok', value: { type: 'acknowledged' } } }, '*')
     })
   }
   return '<!doctype html><html lang=zh-CN><head><meta charset=UTF-8><meta name=viewport content=width=device-width,initial-scale=1></head><body><script>(' + mount.toString() + ')(' + JSON.stringify(bootstrap) + ',' + JSON.stringify(UI_CHANNEL) + ')</script></body></html>'
@@ -193,6 +198,18 @@ try {
     await expect(frame.locator('#detail-version')).toHaveValue(mediaGuids[0])
     await expect(frame.locator('#detail-version option')).toHaveText(labels)
     await expect(frame.locator('#detail-title')).toHaveText('ABC-123 合成影片')
+    await expect.poll(() => page.evaluate(() => window.__tgdriveBackDepth)).toBe(1)
+    await page.evaluate(() => window.__tgdriveSendBack())
+    await expect(frame.locator('#detail')).toBeHidden()
+    await expect.poll(() => page.evaluate(() => window.__tgdriveBackDepth)).toBe(0)
+    await frame.locator('#items > article button').first().click()
+    await expect(frame.locator('#detail')).toBeVisible()
+    await expect.poll(() => page.evaluate(() => window.__tgdriveBackDepth)).toBe(1)
+    await frame.locator('#detail-close').click()
+    await expect(frame.locator('#detail')).toBeHidden()
+    await expect.poll(() => page.evaluate(() => window.__tgdriveBackDepth)).toBe(0)
+    await frame.locator('#items > article button').first().click()
+    await expect(frame.locator('#detail-version')).toHaveValue(mediaGuids[0])
     assert.equal(profile.reads.length, 0)
     await frame.locator('#detail-version').selectOption(mediaGuids[1])
     await expect(frame.locator('#detail-meta')).toContainText(labels[1]); await expect(frame.locator('#detail-play')).toBeEnabled()

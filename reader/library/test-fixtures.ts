@@ -52,12 +52,17 @@ class NodeSeeds extends Map<NodeId, FileNode> {
 }
 export function testUi() {
   const notices = new Set<(notice: UiNotice) => void | Promise<void>>(), closing = new Set<(signal: AbortSignal) => void | Promise<void>>()
+  const backHandlers: Array<{ close: () => void | Promise<void> }> = []
   const ui: ReaderUi = {
     setImmersive: vi.fn(async () => {}), setTitle: vi.fn(async () => {}), pickDirectory: vi.fn(async () => null), requestScope: vi.fn(async () => null), task: vi.fn(async () => {}),
+    registerBackHandler: vi.fn(close => { const entry = { close }; backHandlers.push(entry); return () => { const index = backHandlers.indexOf(entry); if (index >= 0) backHandlers.splice(index, 1) } }),
     close: vi.fn(async () => { await Promise.all([...closing].map(handler => handler(AbortSignal.timeout(2000)))) }),
     onNotice: listener => { notices.add(listener); return () => notices.delete(listener) }, beforeClose: handler => { closing.add(handler); return () => closing.delete(handler) },
   }
-  return { ui, emitUi: (notice: UiNotice) => Promise.all([...notices].map(listener => listener(notice))) }
+  return { ui, backDepth: () => backHandlers.length, emitUi: async (notice: UiNotice) => {
+    if (notice.event === 'ui.back') { const entry = backHandlers.pop(); if (entry) await entry.close(); return }
+    await Promise.all([...notices].map(listener => listener(notice)))
+  } }
 }
 export async function memoryHost(initial: FileNode[] = [], configuration: { source?: string } = {}) {
   const originals = initial.filter(node => node.path !== '/'), bytes = new Map<NodeId, Uint8Array>(), seeds: SeedNode[] = []
@@ -152,7 +157,7 @@ export async function memoryHost(initial: FileNode[] = [], configuration: { sour
     await seed('library:sources', sources(directory).config)
     await seed('library:shelves:v1', shelves(directory).config)
   }
-  const { ui, emitUi } = testUi()
+  const { ui, emitUi, backDepth } = testUi()
   const context: PageContext = { contract: { major: 1, minor: 0 }, app: { id: 'reader', name: '阅读馆测试', version: '2.0.0', generation: 'g1' }, host_origin: 'https://test.invalid', api_base: 'https://test.invalid/admin/api/apps/v1/self', backend_base: null, ui_nonce: 'nonce', theme: 'light', launch: { action: 'browse' } }
   const page: PageRuntime = { host, ui, context, dispose: vi.fn() }
   pages.set(host, page)
@@ -180,5 +185,5 @@ export async function memoryHost(initial: FileNode[] = [], configuration: { sour
   listeners.set('ui.task_cancel', data => emitUi({ event: 'ui.task_cancel', data: data as { task_id: string } }))
   listeners.set('ui.before_close', async () => { await ui.close() })
   bindings.set(host, { ui, onHostEvent, openSettings: vi.fn(async () => {}) })
-  return { host, page, ui, context, listeners, emitUi, onHostEvent, emitEvent, nodes, records, data: bytes, get, set, remove, storageList, stat, list, query, directoriesWithFiles, changes, readRange, seed, binary, cacheLookup, cachePut, cacheDelete, cacheEntries, mediaUrl, syncNodes }
+  return { host, page, ui, context, listeners, emitUi, backDepth, onHostEvent, emitEvent, nodes, records, data: bytes, get, set, remove, storageList, stat, list, query, directoriesWithFiles, changes, readRange, seed, binary, cacheLookup, cachePut, cacheDelete, cacheEntries, mediaUrl, syncNodes }
 }

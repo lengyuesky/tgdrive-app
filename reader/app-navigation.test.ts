@@ -153,6 +153,16 @@ describe('统一目录面板与有界按需缩略图调度', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     expect(navPanel.hidden).toBe(true)
     expect(document.activeElement).toBe(tocToggleBtn)
+    expect(mock.backDepth()).toBe(1)
+
+    tocToggleBtn.click()
+    expect(mock.backDepth()).toBe(2)
+    await mock.emitUi({ event: 'ui.back' })
+    expect(navPanel.hidden).toBe(true)
+    expect(mock.backDepth()).toBe(1)
+    document.getElementById('back')!.click()
+    await vi.waitFor(() => expect(document.getElementById('reader')!.hidden).toBe(true))
+    expect(mock.backDepth()).toBe(0)
   })
 
   it('层级目录支持嵌套折叠、箭头只展开不跳转，父标签跳转保留完整 Location', async () => {

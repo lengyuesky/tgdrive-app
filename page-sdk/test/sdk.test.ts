@@ -15,7 +15,7 @@ function fixture(fetcher: typeof fetch, expiry = Date.now() + 3_600_000) {
   const parent = { postMessage: (message: UiMessage, origin: string) => { expect(origin).toBe('https://example.invalid'); messages.push(message) } }
   const bootstrap: PageBootstrap = { contract: { major: 1, minor: 0 }, app: { id: 'example', name: '示例', version: '1.0.0', generation: 'g1' }, session_token: 'memory-token', expires_at: expiry, host_origin: 'https://example.invalid', api_base: SELF_API_BASE, backend_base: `${SELF_API_BASE}/backend`, ui_nonce: 'nonce1', theme: 'light', launch: { action: 'browse' } }
   const location = { href: `https://example.invalid/page/index.html#tgdrive=${encodeJson(bootstrap)}`, hash: `#tgdrive=${encodeJson(bootstrap)}` }
-  const frame = Object.assign(target, { parent, location, history: { state: null, replaceState: (_state: unknown, _title: string, url: string) => { location.href = url; location.hash = '' } }, fetch: fetcher }) as unknown as Window
+  const frame = Object.assign(target, { parent, location, history: { state: null, length: 1, go: vi.fn(), replaceState: (_state: unknown, _title: string, url: string) => { location.href = url; location.hash = '' } }, fetch: fetcher }) as unknown as Window
   const app = createPageApp({ frame, fetch: fetcher }); apps.push(app)
   const response = (id: string, value = { type: 'acknowledged' }) => {
     const event = new Event('message')
@@ -164,11 +164,42 @@ describe('界面消息与事件流', () => {
     Object.assign(back, { source: parent, origin: bootstrap.host_origin, data: { type: 'notice', channel: UI_CHANNEL, nonce: bootstrap.ui_nonce, notice: { event: 'ui.back' } } })
     target.dispatchEvent(back)
     await vi.waitFor(() => expect(closeSecond).toHaveBeenCalledOnce())
-    await vi.waitFor(() => expect(messages).toHaveLength(4))
-    expect(messages[3]).toMatchObject({ request: { method: 'ui.set_back_depth', params: { depth: 0 } } })
-    response((messages[3] as Extract<UiMessage, { type: 'request' }>).id)
+    expect(messages).toHaveLength(3)
     releaseSecond()
-    expect(messages).toHaveLength(4)
+    expect(messages).toHaveLength(3)
+  })
+  it('ui.back 与尚未应答的层数报告并发时不重复压入历史项', async () => {
+    const { app, messages, response, target, parent, bootstrap } = fixture(vi.fn(async () => json(node)) as unknown as typeof fetch)
+    const releaseFirst = app.ui.registerBackHandler(() => {})
+    response((messages[0] as Extract<UiMessage, { type: 'request' }>).id)
+    await vi.waitFor(() => expect(messages).toHaveLength(1))
+    const releaseSecond = app.ui.registerBackHandler(() => {})
+    await vi.waitFor(() => expect(messages).toHaveLength(2))
+    const back = new Event('message')
+    Object.assign(back, { source: parent, origin: bootstrap.host_origin, data: { type: 'notice', channel: UI_CHANNEL, nonce: bootstrap.ui_nonce, notice: { event: 'ui.back' } } })
+    target.dispatchEvent(back)
+    response((messages[1] as Extract<UiMessage, { type: 'request' }>).id)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(messages).toHaveLength(2)
+    releaseSecond(); releaseFirst()
+  })
+  it('关闭前清理本 iframe 自己创建的 pushState 项，再确认保存完成', async () => {
+    const { app, frame, messages, response, target, parent, bootstrap } = fixture(vi.fn(async () => json(node)) as unknown as typeof fetch)
+    const history = frame.history as unknown as { length: number; go: (steps: number) => void }
+    history.length = 4
+    const closeHandler = vi.fn()
+    app.ui.beforeClose(closeHandler)
+    const notice = new Event('message')
+    Object.assign(notice, { source: parent, origin: bootstrap.host_origin, data: { type: 'notice', channel: UI_CHANNEL, nonce: bootstrap.ui_nonce, notice: { event: 'ui.before_close', data: { close_id: 'close-1', deadline_ms: 2000 } } } })
+    target.dispatchEvent(notice)
+    await vi.waitFor(() => expect(history.go).toHaveBeenCalledWith(-3))
+    expect(closeHandler).toHaveBeenCalledOnce()
+    expect(messages).toHaveLength(0)
+    history.length = 1
+    target.dispatchEvent(new Event('popstate'))
+    await vi.waitFor(() => expect(messages).toHaveLength(1))
+    expect(messages[0]).toMatchObject({ type: 'request', request: { method: 'ui.closed', params: { close_id: 'close-1' } } })
+    response((messages[0] as Extract<UiMessage, { type: 'request' }>).id)
   })
   it('旧宿主不支持应用内返回时静默停用，并校验层数上限', async () => {
     const { app, messages, target, parent, bootstrap } = fixture(vi.fn(async () => json(node)) as unknown as typeof fetch)

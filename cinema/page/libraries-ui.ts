@@ -20,7 +20,8 @@ export class LibraryManager {
   private writing = false
   private choosing = false
   private pending?: Promise<void>
-  constructor(private ui: Pick<PageUi, 'pickDirectory' | 'requestScope'>, private store: LibrariesStore, private access: LibraryAccess,
+  private releaseBack?: () => void
+  constructor(private ui: Pick<PageUi, 'pickDirectory' | 'requestScope'> & Partial<Pick<PageUi, 'registerBackHandler'>>, private store: LibrariesStore, private access: LibraryAccess,
     private changed: (snapshot: LibrariesSnapshot) => Promise<void>, private message: (text: string) => void, private confirm: (title: string, description: string) => Promise<boolean>) {
     const save = () => { if (this.saveButton.disabled || this.pending || !this.name.reportValidity()) return; this.pending = this.save().finally(() => { this.pending = undefined }) }
     this.saveButton.addEventListener('click', save)
@@ -28,8 +29,13 @@ export class LibraryManager {
     document.getElementById('library-pick')!.addEventListener('click', () => { void this.pick() })
     this.cancelButton.addEventListener('click', () => this.close())
     this.dialog.addEventListener('cancel', event => { event.preventDefault(); this.close() })
+    this.dialog.addEventListener('close', () => { this.releaseBack?.(); this.releaseBack = undefined })
   }
   private busy(active: boolean) { this.fields.disabled = active; this.saveButton.disabled = active; this.cancelButton.disabled = this.writing }
+  private closeFromBack() {
+    if (this.writing) { this.releaseBack = this.ui.registerBackHandler?.(() => this.closeFromBack()); return }
+    this.close()
+  }
   private close() { if (this.writing) return; this.controller.abort(); this.dialog.close() }
   async edit(library?: CinemaLibrary) {
     if (this.pending || this.choosing) return
@@ -38,7 +44,10 @@ export class LibraryManager {
     this.editingId = library?.id ?? null; this.id = library?.id ?? newLibraryId(); this.snapshot = null; this.binding = null
     this.name.value = ''; this.kind.value = 'movie'; this.path.value = '尚未选择文件夹'; this.status.textContent = '正在读取媒体库设置…'
     document.getElementById('library-edit-title')!.textContent = library ? '编辑媒体库' : '新建媒体库'
-    if (!this.dialog.open) this.dialog.showModal()
+    if (!this.dialog.open) {
+      this.dialog.showModal()
+      this.releaseBack = this.ui.registerBackHandler?.(() => this.closeFromBack())
+    }
     this.busy(true)
     try {
       this.snapshot = await this.store.load(signal)
@@ -74,7 +83,9 @@ export class LibraryManager {
       this.choosing = false
       if (!signal.aborted) {
         this.busy(false)
-        if (reopen && !this.dialog.open) { this.dialog.showModal(); this.name.focus() }
+        if (reopen && !this.dialog.open) {
+          this.dialog.showModal(); this.releaseBack = this.ui.registerBackHandler?.(() => this.closeFromBack()); this.name.focus()
+        }
       }
     }
   }

@@ -19,6 +19,7 @@ export class MeView {
   private historyPageSize = 20
   private historyEntries: HistoryEntry[] = []
   private historyHasMore = false
+  private subviewBackReleases: (() => void)[] = []
 
   constructor(
     private container: HTMLElement,
@@ -77,16 +78,31 @@ export class MeView {
       btn.onclick = () => {
         const tab = btn.dataset.tab as MeSubTab
         if (tab && tab !== this.activeSubTab) {
-          this.activeSubTab = tab
-          tabButtons.forEach((b) => b.classList.toggle('active', b === btn))
-          const subviews = this.container.querySelectorAll<HTMLElement>('.me-subview')
-          subviews.forEach((v) => {
-            v.hidden = v.id !== `subview-${tab}`
-          })
-          void this.renderCurrentSubTab()
+          const previous = this.activeSubTab
+          let release = () => {}
+          const back = () => {
+            this.subviewBackReleases = this.subviewBackReleases.filter(item => item !== release)
+            release()
+            this.activateSubTab(previous)
+          }
+          release = this.context.ui.registerBackHandler?.(back) ?? (() => {})
+          this.subviewBackReleases.push(release)
+          this.activateSubTab(tab)
         }
       }
     })
+  }
+
+  private activateSubTab(tab: MeSubTab) {
+    this.activeSubTab = tab
+    const tabButtons = this.container.querySelectorAll<HTMLButtonElement>('.me-tab-btn')
+    tabButtons.forEach(button => button.classList.toggle('active', button.dataset.tab === tab))
+    this.container.querySelectorAll<HTMLElement>('.me-subview').forEach(view => { view.hidden = view.id !== `subview-${tab}` })
+    void this.renderCurrentSubTab()
+  }
+
+  clearBackHistory() {
+    for (const release of this.subviewBackReleases.splice(0).reverse()) release()
   }
 
   private async renderCurrentSubTab() {
@@ -561,6 +577,7 @@ export class MeView {
   }
 
   destroy() {
+    this.clearBackHistory()
     this.lifecycle.abort()
   }
 }

@@ -34,7 +34,8 @@ export class ServiceManager {
   private reading?: Promise<void>
   private timer?: ReturnType<typeof setTimeout>
   private available = false
-  constructor(private cinema: CinemaClient, private ui: Pick<PageUi, 'requestScope'>, private changed: () => Promise<void>, private notify: (text: string) => void) {
+  private releaseBack?: () => void
+  constructor(private cinema: CinemaClient, private ui: Pick<PageUi, 'requestScope'> & Partial<Pick<PageUi, 'registerBackHandler'>>, private changed: () => Promise<void>, private notify: (text: string) => void) {
     const save = () => {
       if (this.pending || this.saveButton.disabled) return
       this.pending = this.saveAccount().finally(() => { this.pending = undefined; this.buttons() })
@@ -45,6 +46,7 @@ export class ServiceManager {
     this.stopButton.addEventListener('click', () => this.changeService(false))
     this.closeButton.addEventListener('click', () => this.close())
     this.dialog.addEventListener('cancel', event => { event.preventDefault(); this.close() })
+    this.dialog.addEventListener('close', () => { this.releaseBack?.(); this.releaseBack = undefined })
     document.getElementById('service-refresh')!.addEventListener('click', () => { void this.read(false) })
     document.getElementById('service-authorize')!.addEventListener('click', () => {
       void this.ui.requestScope({ reason: '影视只读取你选定的媒体库目录和其中的视频、字幕、描述及图片。选择文件夹不等于授权。', preferred_access: 'read_only' }, { signal: this.controller.signal }).then(async () => { await this.read(false); await this.changed() }).catch(error => this.error(error))
@@ -68,8 +70,15 @@ export class ServiceManager {
     if (this.pending) return
     this.controller.abort(); await this.reading; this.controller = new AbortController(); this.configuration = undefined; this.accountRevision = undefined
     this.username.value = ''; this.password.value = ''; this.message.textContent = '正在读取影视服务设置…'
-    this.buttons(); if (!this.dialog.open) this.dialog.showModal()
+    this.buttons()
+    if (!this.dialog.open) {
+      this.dialog.showModal()
+      this.releaseBack = this.ui.registerBackHandler?.(() => this.closeFromBack())
+    }
     await this.read(true)
+  }
+  private closeFromBack() {
+    if (!this.dismiss()) this.releaseBack = this.ui.registerBackHandler?.(() => this.closeFromBack())
   }
   private close() { if (this.pending) return; this.controller.abort(); clearTimeout(this.timer); this.password.value = ''; this.dialog.close() }
   dismiss() { if (this.pending) return false; this.close(); return true }

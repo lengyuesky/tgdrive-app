@@ -23,7 +23,13 @@ const app = createPageApp(), cinema = new CinemaClient(app.host)
 const lifetime = new AbortController()
 window.addEventListener('pagehide', () => lifetime.abort(), { once: true })
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
-const show = (id: string, visible: boolean) => { $(id).hidden = !visible }
+const show = (id: string, visible: boolean) => {
+  $(id).hidden = !visible
+  if (id === 'play-options') {
+    if (visible) registerBackLayer(id, () => show(id, false))
+    else releaseBackLayer(id)
+  }
+}
 const text = (id: string, value: string) => { $(id).textContent = value }
 const value = (id: string) => $<HTMLInputElement>(id).value
 // 通用图标取自 ui/icons；播放器专用图标在此补充，同样为 24×24 描边绘制。
@@ -61,6 +67,9 @@ function toast(message: string) { text('toast', message); show('toast', true); c
 function report(error: unknown) { if (!isAbort(error)) toast(error instanceof Error ? error.message : String(error)) }
 function handle(task: unknown) { void Promise.resolve(task).catch(report) }
 function on(id: string, event: string, callback: (event: Event) => unknown) { $(id).addEventListener(event, event => { try { handle(callback(event)) } catch (error) { report(error) } }) }
+const backReleases = new Map<string, () => void>()
+function registerBackLayer(id: string, close: () => void | Promise<void>) { if (!backReleases.has(id)) backReleases.set(id, app.ui.registerBackHandler(close)) }
+function releaseBackLayer(id: string) { const release = backReleases.get(id); if (release) { backReleases.delete(id); release() } }
 const library = new Library(cinema)
 const descriptions = new Descriptions(cinema)
 const librariesStore = new LibrariesStore(cinema), access = new LibraryAccess(cinema)
@@ -93,7 +102,8 @@ const detail = $<HTMLDialogElement>('detail'), player = $('player'), moreMenu = 
 const overview = element('p', 'detail-overview')
 overview.id = 'detail-overview'; overview.hidden = true
 detail.querySelector('.detail-tools')!.after(overview)
-function closeMore() { if (moreMenu.open) moreMenu.close() }
+function closeMore() { if (moreMenu.open) moreMenu.close(); releaseBackLayer('more-menu') }
+moreMenu.addEventListener('close', () => releaseBackLayer('more-menu'))
 // 详情顶部背景：海报解码完成后按小尺寸绘制到画布再模糊放大，不重新请求图片。
 const detailBackdrop = $('detail-backdrop')
 new MutationObserver(() => {
@@ -115,6 +125,8 @@ function syncSearch() {
 }
 function showPlayer(visible: boolean) {
   show('player', visible)
+  if (visible) registerBackLayer('player', () => closePlayer())
+  else releaseBackLayer('player')
   document.querySelectorAll<HTMLElement>('.sidebar, #main, .bottom-nav').forEach(node => { node.inert = visible })
 }
 const clearHistory = element('button', 'clear-history', '清空历史')
@@ -123,9 +135,10 @@ let confirmation: ((value: boolean) => void) | undefined
 function confirmAction(message: string, description: string) {
   if (confirmation) return Promise.resolve(false)
   text('confirm-title', message); text('confirm-text', description); $<HTMLDialogElement>('confirm-dialog').showModal()
+  registerBackLayer('confirm-dialog', () => finishConfirm(false))
   return new Promise<boolean>(resolve => { confirmation = resolve })
 }
-function finishConfirm(ok: boolean) { $<HTMLDialogElement>('confirm-dialog').close(); confirmation?.(ok); confirmation = undefined }
+function finishConfirm(ok: boolean) { $<HTMLDialogElement>('confirm-dialog').close(); releaseBackLayer('confirm-dialog'); confirmation?.(ok); confirmation = undefined }
 on('confirm-ok', 'click', () => finishConfirm(true)); on('confirm-cancel', 'click', () => finishConfirm(false))
 on('confirm-dialog', 'cancel', event => { event.preventDefault(); finishConfirm(false) })
 const manager = new LibraryManager(app.ui, librariesStore, access, async snapshot => {
@@ -171,7 +184,7 @@ async function browseDirectory(path: string) {
   requireDirectory(currentRoot?.path ?? null, path)
   directoryMode = true; directory = path; resetPages(); await loadPage()
 }
-function closeDetail() { if (detail.open) detail.close(); detailController.abort(); detailArt?.clear(); previousFocus?.isConnected && previousFocus.focus() }
+function closeDetail() { if (detail.open) detail.close(); releaseBackLayer('detail'); detailController.abort(); detailArt?.clear(); previousFocus?.isConnected && previousFocus.focus() }
 function renderLibraries(snapshot: LibrariesSnapshot) {
   currentRoot = null; library.setScope(null)
   show('library-navigation', false); show('search-form', false); show('breadcrumbs', false); show('libraries', true); show('new-library', true)
@@ -316,6 +329,7 @@ async function openDetail(file: FileNode, libraryId?: string) {
   detailLibraryId = libraryId ?? activeLibraryId ?? undefined; episodes = []; episodePage = 0; episodeCursors = [null]; nextEpisodeCursor = null; favoriteRecord = null; watchedFlag = undefined
   previousFocus = document.activeElement as HTMLElement
   if (!detail.open) detail.showModal()
+  registerBackLayer('detail', closeDetail)
   text('detail-title', title(file.name)); text('detail-meta', `${extension(file.name).toUpperCase()} · ${sizeText(file.size)}`); text('detail-path', file.path)
   text('detail-progress', ''); text('detail-status', '正在整理同目录合集…'); text('episode-count', ''); show('detail-retry', false)
   text('detail-overview', ''); show('detail-overview', false)
@@ -648,7 +662,7 @@ async function refresh() {
   } finally { refreshing = false }
 }
 on('refresh', 'click', refresh)
-on('more-toggle', 'click', () => { if (!moreMenu.open) moreMenu.showModal() })
+on('more-toggle', 'click', () => { if (!moreMenu.open) { moreMenu.showModal(); registerBackLayer('more-menu', closeMore) } })
 on('more-cancel', 'click', closeMore)
 // 点击面板外的遮罩关闭“更多”。
 moreMenu.addEventListener('click', event => { if (event.target === moreMenu) closeMore() })

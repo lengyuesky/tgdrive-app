@@ -1,8 +1,13 @@
 import type { NodeId } from '@tgdrive/page-sdk'
+import type { BibliographicMetadata, Work, WorkMember, ReadingUnit } from '../library'
 /** 弹窗辅助组件：确认框、漫画人工归组（合并、拆分、重排、元数据修正）表单。
  * 遵循无障碍规范：焦点圈定 (Tab/Shift+Tab)、Escape 返回、aria-modal 与原焦点恢复。
  */
-import type { BibliographicMetadata, Work, WorkMember, ReadingUnit } from '../library'
+let backRegistrar: ((close: () => void) => () => void) | undefined
+export function setModalBackRegistrar(registrar?: (close: () => void) => () => void) {
+  backRegistrar = registrar
+  return () => { if (backRegistrar === registrar) backRegistrar = undefined }
+}
 
 export function createModal(options: {
   title: string
@@ -30,9 +35,11 @@ export function createModal(options: {
   dialog.append(titleEl)
 
   let closed = false
+  let releaseBack: (() => void) | undefined
   const cleanup = () => {
     if (closed) return
     closed = true
+    releaseBack?.(); releaseBack = undefined
     document.removeEventListener('keydown', onKey)
     if (options.signal) {
       options.signal.removeEventListener('abort', onAbort)
@@ -86,6 +93,7 @@ export function createModal(options: {
     }
   }
 
+  releaseBack = backRegistrar?.(() => { cleanup(); options.onCancel() })
   document.addEventListener('keydown', onKey)
   overlay.addEventListener('click', (e) => {
     if (e.target === overlay) {
