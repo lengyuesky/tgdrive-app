@@ -534,6 +534,68 @@
     },
     {
       "manifest": {
+        "id": "cinema",
+        "name": "影视",
+        "version": "1.0.8",
+        "contract": {
+          "major": 1,
+          "minor": 0
+        },
+        "description": "自建电影库和电视剧库，同目录同番号影片合并为一个条目，网页可选版本并分别续播；共用网页与飞牛客户端的收藏、已看标记和观看进度。网页支持文本字幕与 MKV 流式转封装；飞牛兼容服务须先配置独立连接账号，再由主人主动启动。",
+        "author": "tgdrive",
+        "files": {
+          "read": true,
+          "write": false
+        },
+        "page": {
+          "entry": "page/index.html"
+        },
+        "backend": {
+          "entry": "backend/app",
+          "run_mode": "resident",
+          "external_service": true
+        },
+        "icon": "assets/icon.svg",
+        "required_capabilities": [
+          "backend.proxy",
+          "backend.external",
+          "files.local_url",
+          "read_leases"
+        ],
+        "open_with": {
+          "extensions": [
+            "mp4",
+            "m4v",
+            "mov",
+            "webm",
+            "ogv",
+            "mkv",
+            "avi",
+            "wmv",
+            "flv",
+            "ts",
+            "mts",
+            "m2ts",
+            "3gp"
+          ],
+          "directories": false
+        }
+      },
+      "packages": {
+        "linux-amd64": {
+          "url": "https://github.com/lengyuesky/tgdrive-app/releases/download/cinema-v1.0.8/cinema-1.0.8-linux-amd64.tgapp",
+          "sha256": "f96e94e14d3a10b38a38a56a4db43ac00ebdd4399f9dc2783cc50b8ea6aaf723",
+          "size": "4762800"
+        },
+        "linux-arm64": {
+          "url": "https://github.com/lengyuesky/tgdrive-app/releases/download/cinema-v1.0.8/cinema-1.0.8-linux-arm64.tgapp",
+          "sha256": "46faac8927d832c0db4cf1c1a137e4e345f8ec0ba50d7efbb524f0a4774b0973",
+          "size": "4669874"
+        }
+      }
+    },
+    {
+      "manifest": {
         "id": "media-scraper",
         "name": "影视刮削",
         "version": "1.0.0",
@@ -825,6 +887,54 @@
     },
     {
       "manifest": {
+        "id": "media-scraper",
+        "name": "影视刮削",
+        "version": "1.0.6",
+        "contract": {
+          "major": 1,
+          "minor": 0
+        },
+        "description": "选择授权目录后，由应用后端整理番号视频并补齐 NFO、2:3 JPEG 海报与可用演员资料；关页面不停，重启不自动续跑。",
+        "author": "tgdrive",
+        "files": {
+          "read": true,
+          "write": true
+        },
+        "page": {
+          "entry": "page/index.html"
+        },
+        "backend": {
+          "entry": "backend/app",
+          "run_mode": "on_demand",
+          "external_service": false
+        },
+        "icon": "assets/icon.svg",
+        "required_capabilities": [
+          "backend.proxy",
+          "backend.keepalive",
+          "files.mutate",
+          "files.upload"
+        ],
+        "open_with": {
+          "extensions": [],
+          "directories": true
+        }
+      },
+      "packages": {
+        "linux-amd64": {
+          "url": "https://github.com/lengyuesky/tgdrive-app/releases/download/media-scraper-v1.0.6/media-scraper-1.0.6-linux-amd64.tgapp",
+          "sha256": "d41d53108963c491f6a12d96da3ded88e69d1aa4d2ac50f86c83996ff701a441",
+          "size": "5535509"
+        },
+        "linux-arm64": {
+          "url": "https://github.com/lengyuesky/tgdrive-app/releases/download/media-scraper-v1.0.6/media-scraper-1.0.6-linux-arm64.tgapp",
+          "sha256": "685166cc8f4bcb241d7b826e3a3c8b9966f7631c602a2dbdb7297d0fb2085476",
+          "size": "5355371"
+        }
+      }
+    },
+    {
+      "manifest": {
         "id": "reader",
         "name": "阅读馆",
         "version": "2.0.0",
@@ -1060,6 +1170,66 @@
           "url": "https://github.com/lengyuesky/tgdrive-app/releases/download/reader-v2.0.3/reader-2.0.3.tgapp",
           "sha256": "4a30207cedf813302c68352631f1638b04bc7335487d213461d8a17f17e7af93",
           "size": "2326395"
+        }
+      }
+    },
+    {
+      "manifest": {
+        "id": "reader",
+        "name": "阅读馆",
+        "version": "2.0.4",
+        "contract": {
+          "major": 1,
+          "minor": 0
+        },
+        "description": "在命名书库阅读文字、EPUB、PDF、漫画归档与图片目录，支持作品分组、书签和跨页面阅读进度。",
+        "author": "tgdrive",
+        "files": {
+          "read": true,
+          "write": false
+        },
+        "page": {
+          "entry": "page/index.html"
+        },
+        "icon": "assets/icon.svg",
+        "required_capabilities": [
+          "runtime.info",
+          "session.refresh",
+          "scope.read",
+          "files.stat",
+          "files.list",
+          "files.query",
+          "files.directories_with_files",
+          "files.changes",
+          "files.bytes",
+          "files.media_url",
+          "kv.cas",
+          "cache.objects",
+          "events.sse",
+          "ui.set_immersive",
+          "ui.set_title",
+          "ui.pick_directory",
+          "ui.request_scope",
+          "ui.task",
+          "ui.close",
+          "ui.theme_changed"
+        ],
+        "open_with": {
+          "extensions": [
+            "txt",
+            "epub",
+            "pdf",
+            "cbz",
+            "zip"
+          ],
+          "directories": true
+        }
+      },
+      "packages": {
+        "web": {
+          "url": "https://github.com/lengyuesky/tgdrive-app/releases/download/reader-v2.0.4/reader-2.0.4.tgapp",
+          "sha256": "0c9615a28dea01132e166cb4d82989900bd78ba485710641ba4d18034aa7ed83",
+          "size": "2327477"
         }
       }
     },
@@ -1316,6 +1486,70 @@
           "url": "https://github.com/lengyuesky/tgdrive-app/releases/download/shorts-v2.0.3/shorts-2.0.3.tgapp",
           "sha256": "9a7cd4fb43e8105706a2e49c52e406c610f40b0766890adf9e1c6f76eda17eba",
           "size": "35154"
+        }
+      }
+    },
+    {
+      "manifest": {
+        "id": "shorts",
+        "name": "短视频",
+        "version": "2.0.4",
+        "contract": {
+          "major": 1,
+          "minor": 0
+        },
+        "description": "在授权目录内随机抽样播放视频，支持滑动切换、进度拖动、应用收藏、取材设置和下载。",
+        "author": "tgdrive",
+        "files": {
+          "read": true,
+          "write": false
+        },
+        "page": {
+          "entry": "page/index.html"
+        },
+        "icon": "assets/icon.svg",
+        "required_capabilities": [
+          "runtime.info",
+          "session.refresh",
+          "scope.read",
+          "files.stat",
+          "files.random",
+          "files.changes",
+          "files.media_url",
+          "kv.cas",
+          "events.sse",
+          "ui.set_immersive",
+          "ui.set_title",
+          "ui.pick_directory",
+          "ui.request_scope",
+          "ui.task",
+          "ui.close",
+          "ui.theme_changed"
+        ],
+        "open_with": {
+          "extensions": [
+            "mp4",
+            "mov",
+            "m4v",
+            "mkv",
+            "webm",
+            "avi",
+            "wmv",
+            "flv",
+            "ts",
+            "mts",
+            "m2ts",
+            "3gp",
+            "ogv"
+          ],
+          "directories": false
+        }
+      },
+      "packages": {
+        "web": {
+          "url": "https://github.com/lengyuesky/tgdrive-app/releases/download/shorts-v2.0.4/shorts-2.0.4.tgapp",
+          "sha256": "bd29bbe13b33935b57df20e935091e750e7cee35d09d8b2881476c9a7a9cac73",
+          "size": "35704"
         }
       }
     }
