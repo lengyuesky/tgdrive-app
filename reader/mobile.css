@@ -170,3 +170,15 @@ body[data-theme="sepia"] { --tg-accent: #8a6326; --tg-surface: #faf1dc; --tg-sur
   #app .me-quick-actions .tg-chip { gap: 6px; min-height: 36px; border: 0; }
   #app .me-quick-actions .tg-icon { width: 18px; height: 18px; }
 }
+
+@media (max-width: 767px), (pointer: coarse) {
+  #app[data-app="reader"] :is(button, a) { touch-action: manipulation; }
+  .reader .tg-segmented > button, .font-stepper > button,
+  .immersive .panel-heading [data-close-panel] { min-height: 44px; }
+  .reader .tg-switch { width: 64px; min-width: 64px; height: 44px; min-height: 44px; border-radius: 22px; }
+  .reader .tg-switch::after { top: 50%; transform: translateY(-50%); }
+  .reader .tg-switch[aria-checked="true"]::after { transform: translate(26px, -50%); }
+  .reader .reader-navigation .toc-search-bar input { font-size: 16px; }
+  #app #nav-container .library-chip { min-height: 44px; line-height: 42px; }
+  #app .me-quick-actions .tg-chip { min-height: 44px; }
+}

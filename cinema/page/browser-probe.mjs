@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process'
 import { Readable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
-import { chromium, expect } from '@playwright/test'
+import { chromium, webkit, expect } from '@playwright/test'
 import { MemoryHost } from '@tgdrive/test-host'
 import { CONTRACT_VERSION, CORS_ALLOWED_HEADERS, CORS_EXPOSED_HEADERS, ENDPOINTS, LIMITS, PAGE_CSP, SELF_API_BASE, UI_CHANNEL } from '../../contract/types/contract.ts'
 
@@ -33,6 +33,7 @@ function latest(profile) {
 async function owner(profile, path, value) {
   const file = profile.files.find(file => file.id === value.id), key = value.key
   if (path === '/owner/config') return json({ revision: 'settings', username: '', account_configured: false, running: false, libraries: [{ id: libraryId, name: '合成电影', kind: 'movie', root_id: '2', path: '/合成电影', authorized: true }], index: { state: 'ready', error: '', entries: 1 } })
+  if (path === '/owner/status') return json({ running: false, index: { state: 'ready', error: '', entries: 1 }, covers: { ready: 0, pending: 0, failed: 0, retrying: 0, errors: [] }, limits: {} })
   if (path === '/owner/revision') return json({ revision: `data-${profile.sequence}` })
   if (path === '/owner/catalog') return json({ items: [profile.files[0]], total: 1, next_cursor: null, descriptions: { '3': { title: 'ABC-123 合成影片', year: '2024', number: 'ABC-123', kind: 'movie', cover_key: null } } })
   if (path === '/owner/files/stat') return json(await profile.host.stat(value))
@@ -106,13 +107,14 @@ const server = createServer((request, response) => {
       if (!profile) return send(response, {}, 404)
       const token = `synthetic-page-${profile.id}-${++profile.launch}`
       tokens.set(token, profile)
-      const bootstrap = { contract: CONTRACT_VERSION, app: { id: 'cinema', name: '影视', version: '1.0.7', generation: 'browser-generation' }, session_token: token, expires_at: Date.now() + 3600000, host_origin: origin, api_base: SELF_API_BASE, backend_base: SELF_API_BASE + '/backend', ui_nonce: token + '-nonce', theme: profile.theme, launch: { action: 'browse' } }
+      const bootstrap = { contract: CONTRACT_VERSION, app: { id: 'cinema', name: '影视', version: '1.0.8', generation: 'browser-generation' }, session_token: token, expires_at: Date.now() + 3600000, host_origin: origin, api_base: SELF_API_BASE, backend_base: SELF_API_BASE + '/backend', ui_nonce: token + '-nonce', theme: profile.theme, launch: { action: 'browse' } }
       response.setHeader('Content-Type', 'text/html; charset=utf-8'); response.end(outer(bootstrap)); return
     }
     if (url.pathname.startsWith('/page/')) {
       const file = resolve(compiled, url.pathname.slice(6))
       if (!file.startsWith(compiled + '/')) return send(response, {}, 404)
-      response.setHeader('Content-Security-Policy', PAGE_CSP)
+      // WebKit 在 opaque sandbox 中不把 hostOrigin 识别为 CSP 'self'；仅测试响应放行本轮 localhost API，其他契约限制保持原样。
+      response.setHeader('Content-Security-Policy', PAGE_CSP.replace("connect-src 'self'", `connect-src 'self' ${origin}`))
       response.setHeader('Content-Type', { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }[extname(file)] ?? 'application/octet-stream')
       response.end(await readFile(file)); return
     }
@@ -156,12 +158,13 @@ try {
   await build({ configFile: false, envDir: false, root: directory, base: './', publicDir: false, logLevel: 'error', build: { outDir: compiled, emptyOutDir: false, target: 'es2022', minify: true, sourcemap: false } })
   for (const sample of cases) {
     const profile = { ...sample, launch: 0, sequence: 0, files: [], records: new Map(), playedAt: new Map(), plays: new Map(), starts: [], reads: [] }
-    profile.host = await MemoryHost.create({ app: { id: 'cinema', name: '影视', version: '1.0.7', generation: 'browser-generation' }, files: { read: true, write: false }, scope: { mode: 'all', access: 'read_only' }, now: Date.now(), nodes: [{ id: '2', parent_id: '1', name: '合成电影', kind: 'directory' }, ...['ABC-123-4K.mp4', 'ABC-123-1080P-part1.mp4', 'ABC-123-1080P-part2.mp4'].map((name, index) => ({ id: String(index + 3), parent_id: '2', name, kind: 'file', bytes }))] }, { backend: request => owner(profile, request.path, request.options.body ? JSON.parse(String(request.options.body)) : {}) })
+    profile.host = await MemoryHost.create({ app: { id: 'cinema', name: '影视', version: '1.0.8', generation: 'browser-generation' }, files: { read: true, write: false }, scope: { mode: 'all', access: 'read_only' }, now: Date.now(), nodes: [{ id: '2', parent_id: '1', name: '合成电影', kind: 'directory' }, ...['ABC-123-4K.mp4', 'ABC-123-1080P-part1.mp4', 'ABC-123-1080P-part2.mp4'].map((name, index) => ({ id: String(index + 3), parent_id: '2', name, kind: 'file', bytes }))] }, { backend: request => owner(profile, request.path, request.options.body ? JSON.parse(String(request.options.body)) : {}) })
     profile.files = await Promise.all(['3', '4', '5'].map(id => profile.host.stat({ by: 'id', id })))
     profiles.set(sample.id, profile)
   }
   server.listen(0, '127.0.0.1'); await once(server, 'listening'); origin = `http://127.0.0.1:${server.address().port}`
-  browser = await chromium.launch({ headless: true, ...(process.env.TGDRIVE_BROWSER_EXECUTABLE ? { executablePath: process.env.TGDRIVE_BROWSER_EXECUTABLE } : {}) })
+  const browserType = process.env.TGDRIVE_BROWSER === 'webkit' ? webkit : chromium
+  browser = await browserType.launch({ headless: true, ...(process.env.TGDRIVE_BROWSER_EXECUTABLE ? { executablePath: process.env.TGDRIVE_BROWSER_EXECUTABLE } : {}) })
   const results = []
   for (const sample of cases) {
     const context = await browser.newContext({ viewport: { width: sample.width, height: sample.height }, locale: 'zh-CN', isMobile: sample.id.startsWith('mobile'), hasTouch: sample.id.startsWith('mobile') })
@@ -175,6 +178,14 @@ try {
     assert.equal(await frame.locator('html').evaluate(root => root.classList.contains('dark')), sample.theme === 'dark')
     assert.equal(await frame.locator('body').evaluate(() => globalThis.origin), 'null')
     assert.equal(await frame.locator('body').evaluate(() => location.hash), '')
+    if (sample.id.startsWith('mobile')) {
+      const mobileControls = await frame.locator('#settings-dialog').evaluate(dialog => {
+        const css = getComputedStyle(dialog), field = getComputedStyle(dialog.querySelector('#service-username')), close = getComputedStyle(dialog.querySelector('#settings-close'))
+        return { top: css.paddingTop, bottom: css.paddingBottom, input: field.fontSize, closeHeight: close.minHeight }
+      })
+      assert.deepEqual(mobileControls, { top: '18px', bottom: '24px', input: '16px', closeHeight: '44px' })
+      assert.equal(await frame.locator('#options-toggle').evaluate(button => getComputedStyle(button).minHeight), '44px')
+    }
     await frame.getByRole('button', { name: '进入媒体库：合成电影', exact: true }).click()
     await expect(frame.locator('#items > article')).toHaveCount(1)
     assert.equal(profile.reads.length, 0)
@@ -219,6 +230,13 @@ try {
     }), false, '播放器版本文字必须能显示完整段号')
     await page.screenshot({ path: join(output, `${sample.id}-player.png`) })
     await frame.locator('#player-back').click(); await expect(frame.locator('#player')).toBeHidden()
+    if (sample.id.startsWith('mobile')) {
+      await frame.locator('#mobile-source').click()
+      await expect(frame.locator('#settings-dialog')).toBeVisible()
+      await page.screenshot({ path: join(output, `${sample.id}-settings.png`) })
+      await frame.locator('#settings-close').click()
+      await expect(frame.locator('#settings-dialog')).toBeHidden()
+    }
     assert.deepEqual(escaped, []); assert.deepEqual(errors, [])
     results.push({ profile: sample.id, opaque_sandbox: true, one_movie_three_versions: true, default_representative_then_recent: true, switches_real_media_file: true, independent_resume: true, unique_history_and_continue: true, no_horizontal_overflow: true, external_requests: 0, console_errors: 0 })
     console.log(`${sample.id}：版本选择、默认版本、真实视频切换和独立续播通过`)

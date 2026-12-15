@@ -10,3 +10,12 @@ progress{appearance:none;width:100%;height:8px;border:0;border-radius:4px;overfl
 @media(max-width:700px){main{padding:15px 14px 28px}.topbar{align-items:flex-start;flex-direction:column;gap:13px}.topbar>button{font-size:13px;padding:5px 8px}.tabs{margin:20px 0}.tabs button{flex:1;padding:9px 4px}.panel{padding:18px;border-radius:13px}.directory-picker{padding:10px;gap:8px;font-size:13px}.directory-picker button{font-size:13px;padding:7px 10px}.directory-panel .actions .tg-primary{flex:1}.result-row{gap:10px;padding:13px}.result-actions button{font-size:12px;padding:6px 9px;white-space:nowrap}.history-card{align-items:flex-start;gap:10px}.history-card button{font-size:12px;padding:6px 9px;white-space:nowrap}.connection-panel .actions button{flex:1}.counts dd{font-size:23px}.counts{gap:8px}.section-heading{align-items:flex-start}.pagination{gap:10px}.pagination button{padding:8px 12px}#run-time{max-width:9em;text-align:right}}
 @media(prefers-reduced-motion:reduce){progress:not([value]){animation:none}}
 @media(forced-colors:active){progress{appearance:auto}.result-state{color:CanvasText}.notice{border-color:CanvasText}}
+
+/* iPhone 独立窗口：输入不触发键盘聚焦自动缩放，滚动与触控留在应用页面。 */
+html,body{overscroll-behavior-y:contain}
+@media(max-width:700px),(pointer:coarse){
+  button,a{touch-action:manipulation}
+  input[type=url],input[type=password]{font-size:16px}
+  .tabs button,.topbar>button,.directory-picker button,.result-actions button,.history-card button,.pagination button{min-height:44px}
+  main{overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
+}

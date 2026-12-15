@@ -76,6 +76,8 @@ export class ComicReader implements ReaderView {
   private layoutWidth = 0
   private anchor: Location = { format: 'comic', index: 0, ratio: 0 }
   private restoreTarget?: Location
+  /** 程序化跳页目标：吸收原生 scrollTop 整像素舍入，首次真实滚动离开目标后即失效。 */
+  private navigationBias?: { location: Location; scrollTop: number }
   private scrollPosition = 0
   private scrollFrame?: number
   private probePending?: Map<number, Dimensions>
@@ -211,11 +213,17 @@ export class ComicReader implements ReaderView {
   }
   private bottomPadding() { return this.continuous && this.trackEnd === this.pages.length ? Math.max(0, this.context.viewport.clientHeight - (this.heights.at(-1) ?? 0)) : 0 }
   current(): Location {
+    // 程序化跳页先尊重目标页，WebKit 的 scrollTop 整像素舍入不能把它回报成前一页。
+    if (this.navigationBias && Math.abs(this.context.viewport.scrollTop - this.navigationBias.scrollTop) < 1.25) {
+      const location = this.navigationBias.location
+      return { ...location, entry: this.pages[location.index]?.entry }
+    }
     // 未知尺寸的末页可能暂时无法滚到目标比例，不能用占位布局覆盖已保存的进度。
     if (this.restoreTarget && Math.abs(this.context.viewport.scrollTop - this.scrollPosition) < .5) return { ...this.restoreTarget, entry: this.pages[this.restoreTarget.index]?.entry }
     const scroll = this.continuous ? this.trueScroll() : this.context.viewport.scrollTop
     let index = this.trackFirst, top = 0
     if (this.continuous) {
+      // WebKit 的 scrollTop 与各页小数高度分别舍入；此处按实际边界计算，不额外吞掉用户滚动距离。
       while (index < this.trackEnd - 1 && top + this.heights[index]! <= scroll + .01) {
         top += this.heights[index]!
         index++
@@ -344,6 +352,7 @@ export class ComicReader implements ReaderView {
   }
   private async window(index: number, ratio: number, programmatic = false) {
     if (this.stopped) return
+    this.navigationBias = undefined
     const active = ++this.generation, selected = boundedIndex(index, this.pages.length), mode = this.effectiveMode
     this.navigationController.abort(); this.navigationController = new AbortController()
     const signal = AbortSignal.any([this.signal, this.navigationController.signal])
@@ -448,6 +457,7 @@ export class ComicReader implements ReaderView {
       this.measure()
       this.publish()
     }
+    if (programmatic && this.continuous) this.navigationBias = { location, scrollTop: this.context.viewport.scrollTop }
   }
   private availableWidth(width = this.context.viewport.clientWidth) {
     const style = getComputedStyle(this.context.viewport)
@@ -608,6 +618,7 @@ export class ComicReader implements ReaderView {
     // 用户滑动或惯性进行中：锚点上方的布局修正先吸收进滚动债，静默 SETTLE_DELAY 后结清。
     if (this.continuous) this.scheduleSettle()
     if (this.rendering) return
+    if (this.navigationBias && Math.abs(this.context.viewport.scrollTop - this.navigationBias.scrollTop) >= 1.25) this.navigationBias = undefined
     if (Math.abs(this.context.viewport.scrollTop - this.scrollPosition) >= .5) {
       this.restoreTarget = undefined
       if (!this.continuous) this.pageRatio = Math.min(1, Math.max(0, this.context.viewport.scrollTop / Math.max(1, parseFloat(this.nodes.get(this.index)?.querySelector('img')?.style.height ?? '') || 1)))

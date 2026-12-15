@@ -1,4 +1,4 @@
-/* 影视设置沿用共享表面、间距与安全区，连接地址只可复制，不提供站外导航。 */
+/* 影视设置沿用共享表面与间距，安全区由宿主扣除；连接地址只可复制，不提供站外导航。 */
 #settings-dialog { width: min(760px, 94%); max-height: 90dvh; padding: 24px; overflow-y: auto; }
 #settings-dialog .section-heading { justify-content: space-between; }
 .settings-section { padding: 18px 0; border-bottom: .5px solid var(--line); }
@@ -14,7 +14,7 @@
 #settings-status:empty, .cover-errors:empty { display: none; }
 .cover-errors { font-size: 13px; line-height: 1.7; color: var(--muted); padding-left: 20px; overflow-wrap: anywhere; }
 @media (max-width: 768px) {
-  #settings-dialog { position: fixed; inset: 0; margin: 0; width: 100%; max-width: none; height: 100dvh; max-height: 100dvh; border-radius: 0; padding: calc(18px + env(safe-area-inset-top)) 18px calc(24px + env(safe-area-inset-bottom)); }
+  #settings-dialog { position: fixed; inset: 0; margin: 0; width: 100%; max-width: none; height: 100dvh; max-height: 100dvh; border-radius: 0; padding: 18px 18px 24px; }
   .address-row { flex-wrap: wrap; }
   .settings-actions button, #settings-close { min-height: 44px; }
 }

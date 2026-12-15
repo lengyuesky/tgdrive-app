@@ -12,6 +12,7 @@ export default defineConfig({
   reporter: 'list',
   outputDir: process.env.PLAYWRIGHT_APPS_OUTPUT_DIR ?? join(tmpdir(), 'tgdrive-comics-browser-results'),
   use: {
+    browserName: process.env.TGDRIVE_BROWSER === 'webkit' ? 'webkit' : 'chromium',
     viewport: { width: 1000, height: 700 },
     launchOptions: {
       ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {}),

@@ -294,6 +294,15 @@ dialog::backdrop { background: var(--tg-overlay); }
   .play-message { font-size: 13px; padding: 10px 14px; }
   .stage video::cue { font-size: calc(var(--subtitle-size, 22px) * .85); }
   .next-countdown { bottom: 120px; right: 12px; left: 12px; justify-content: center; }
+  /* 手机触控目标至少 44px；控制项过窄时换行，不挤压字幕、倍速与全屏按钮。 */
+  button, select { min-height: 44px; touch-action: manipulation; }
+  .dialog-close { width: 44px; height: 44px; min-height: 44px; }
+  .poster-remove { min-width: 44px; min-height: 44px; }
+  .control-row { flex-wrap: wrap; justify-content: center; row-gap: 4px; }
+  .control-row .icon-button { min-width: 44px; min-height: 44px; padding: 8px; }
+  .control-row select, .play-options select, .play-options input[type=number], select, input[type=number] { font-size: 16px; }
+  #main { overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }
+  #detail, #settings-dialog, #library-edit-dialog, #confirm-dialog, .play-options { overscroll-behavior: contain; }
 }
 @media (max-width: 359px) {
   .content { padding-inline: 10px; }

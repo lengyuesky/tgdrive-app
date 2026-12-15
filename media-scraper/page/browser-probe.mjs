@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { dirname, extname, join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import { chromium, expect } from '@playwright/test'
+import { chromium, webkit, expect } from '@playwright/test'
 import { MemoryHost } from '@tgdrive/test-host'
 import { CONTRACT_VERSION, ENDPOINTS, LIMITS, PAGE_CSP, SELF_API_BASE, UI_CHANNEL } from '../../contract/types/contract.ts'
 import { buildPage } from '../../tools-v1/build-examples.mjs'
@@ -72,7 +72,7 @@ const server = createServer((request, response) => {
       if (!profile) return send(response, {}, 404)
       const token = `synthetic-page-token-${id}-${++profile.launch}`, nonce = `${id}-nonce-${profile.launch}`
       tokens.set(token, profile)
-      const bootstrap = { contract: CONTRACT_VERSION, app: { id: 'media-scraper', name: '影视刮削', version: '1.0.0', generation: 'browser-generation' }, session_token: token, expires_at: Date.now() + 3600000, host_origin: origin, api_base: SELF_API_BASE, backend_base: `${SELF_API_BASE}/backend`, ui_nonce: nonce, theme: profile.theme, launch: { action: 'browse' } }
+      const bootstrap = { contract: CONTRACT_VERSION, app: { id: 'media-scraper', name: '影视刮削', version: '1.0.6', generation: 'browser-generation' }, session_token: token, expires_at: Date.now() + 3600000, host_origin: origin, api_base: SELF_API_BASE, backend_base: `${SELF_API_BASE}/backend`, ui_nonce: nonce, theme: profile.theme, launch: { action: 'browse' } }
       response.setHeader('Content-Type', 'text/html; charset=utf-8'); response.end(outer(bootstrap, id)); return
     }
     if (url.pathname === '/probe/ui') {
@@ -85,7 +85,8 @@ const server = createServer((request, response) => {
       const path = resolve(stage, url.pathname.slice(6))
       if (!path.startsWith(stage + '/')) return send(response, {}, 404)
       const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }[extname(path)] ?? 'application/octet-stream'
-      response.setHeader('Content-Type', type); response.setHeader('Content-Security-Policy', PAGE_CSP); response.end(await readFile(path)); return
+      // WebKit 在 opaque sandbox 中不把 hostOrigin 识别为 CSP 'self'；仅测试响应放行本轮 localhost API。
+      response.setHeader('Content-Type', type); response.setHeader('Content-Security-Policy', PAGE_CSP.replace("connect-src 'self'", `connect-src 'self' ${origin}`)); response.end(await readFile(path)); return
     }
     const token = (request.headers.authorization ?? '').replace(/^Bearer /, ''), profile = tokens.get(token)
     if (!profile || revoked.has(token)) return send(response, { error: { code: 'session_expired', message: '合成页面会话已关闭', request_id: 'browser' } }, 401)
@@ -125,7 +126,7 @@ server.on('connection', socket => { sockets.add(socket); socket.on('close', () =
 try {
   await buildPage(directory, stage)
   for (const sample of cases) {
-    const fake = new FakeScraper(), host = await MemoryHost.create({ app: { id: 'media-scraper', name: '影视刮削', version: '1.0.0', generation: 'browser-generation' }, files: { read: true, write: true }, scope: { mode: 'all', access: 'read_write' }, nodes: [{ id: '2', parent_id: '1', name: '合成影片', kind: 'directory' }, { id: '3', parent_id: '2', name: 'ABC-123.mp4', kind: 'file', bytes: [1, 2, 3] }] }, { backend: fake.handle })
+    const fake = new FakeScraper(), host = await MemoryHost.create({ app: { id: 'media-scraper', name: '影视刮削', version: '1.0.6', generation: 'browser-generation' }, files: { read: true, write: true }, scope: { mode: 'all', access: 'read_write' }, nodes: [{ id: '2', parent_id: '1', name: '合成影片', kind: 'directory' }, { id: '3', parent_id: '2', name: 'ABC-123.mp4', kind: 'file', bytes: [1, 2, 3] }] }, { backend: fake.handle })
     fake.root = await host.stat({ by: 'id', id: '2' }); fake.video = await host.stat({ by: 'id', id: '3' })
     fake.settings = { revision: 'settings-1', backend_url: 'https://fixture.invalid/', token_configured: false, overwrite_nfo: false, overwrite_poster: false, directory: fake.root }; fake.pageSize = 50
     for (let index = 0; index < 70; index++) {
@@ -136,7 +137,7 @@ try {
     profiles.set(sample.id, { ...sample, fake, host, launch: 0 })
   }
   server.listen(0, '127.0.0.1'); await once(server, 'listening'); origin = `http://127.0.0.1:${server.address().port}`
-  browser = await chromium.launch({ headless: true, ...(process.env.TGDRIVE_BROWSER_EXECUTABLE ? { executablePath: process.env.TGDRIVE_BROWSER_EXECUTABLE } : {}) })
+  browser = await (process.env.TGDRIVE_BROWSER === 'webkit' ? webkit : chromium).launch({ headless: true, ...(process.env.TGDRIVE_BROWSER_EXECUTABLE ? { executablePath: process.env.TGDRIVE_BROWSER_EXECUTABLE } : {}) })
   const results = []
   for (const sample of cases) {
     const context = await browser.newContext({ viewport: { width: sample.width, height: sample.height }, locale: 'zh-CN', isMobile: sample.id.startsWith('mobile'), hasTouch: sample.id.startsWith('mobile') })
@@ -150,6 +151,13 @@ try {
     assert.equal(await frame.locator('html').getAttribute('data-theme'), sample.theme)
     assert.equal(await frame.locator('body').evaluate(() => globalThis.origin), 'null')
     assert.equal(await frame.locator('body').evaluate(() => location.hash), '')
+    if (sample.id.startsWith('mobile')) {
+      await frame.getByRole('button', { name: '设置', exact: true }).click()
+      const controls = await frame.locator('#backend-url').evaluate(input => ({ fontSize: getComputedStyle(input).fontSize, minHeight: getComputedStyle(input).minHeight, buttonHeight: getComputedStyle(document.getElementById('save-settings')).minHeight }))
+      assert.deepEqual(controls, { fontSize: '16px', minHeight: 'auto', buttonHeight: '44px' })
+      await page.screenshot({ path: join(output, `${sample.id}-settings.png`) })
+      await frame.getByRole('button', { name: '目录刮削', exact: true }).click()
+    }
     await frame.getByRole('button', { name: '选择目录', exact: true }).click()
     await frame.locator('#directory').filter({ hasText: '/合成影片' }).waitFor()
     await frame.getByRole('button', { name: '开始刮削', exact: true }).click()

@@ -134,6 +134,25 @@ async function loaded(page: Page, index: number) {
   await expect.poll(() => imageAt(page, index).evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
 }
 
+test('手机连续漫画跳到第 199 页和末页时容忍一像素边界舍入', async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 })
+  const fractional = [...png(997, 1433, [72, 120, 96])]
+  await open(page, { count: 200, location: { format: 'comic', index: 0 }, image: fractional })
+  for (const index of [198, 199]) {
+    await page.evaluate(index => window.comicFixture.reader.go(index), index)
+    await loaded(page, index)
+    await expect.poll(async () => (await current(page)).index).toBe(index)
+    // 模拟 scrollTop 向下舍入而目标页仍低于视口顶端不足一像素。
+    await page.evaluate(index => {
+      const { viewport } = window.comicFixture
+      const target = viewport.querySelector<HTMLElement>(`.comic-page[data-index="${index}"]`)!
+      viewport.scrollTop += target.getBoundingClientRect().top - viewport.getBoundingClientRect().top - .75
+    }, index)
+    await expect.poll(async () => (await current(page)).index).toBe(index)
+    expect((await current(page)).ratio).toBe(0)
+  }
+})
+
 test('真实滚轮逐页前进时保留原生坐标，不触发额外滚动写入', async ({ page }) => {
   await open(page)
   await loaded(page, 449); await loaded(page, 450)
