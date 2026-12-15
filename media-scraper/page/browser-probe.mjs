@@ -16,7 +16,7 @@ const directory = dirname(fileURLToPath(import.meta.url))
 const output = process.argv[2] ? resolve(process.argv[2]) : await mkdtemp('/tmp/tgdrive-scraper-page-shots-')
 if (process.argv[2]) await mkdir(output)
 const stage = await mkdtemp(join(tmpdir(), 'scraper-page-render-'))
-const cases = [{ id: 'desktop-light', width: 1280, height: 900, theme: 'light' }, { id: 'desktop-dark', width: 1280, height: 900, theme: 'dark' }, { id: 'mobile-light', width: 390, height: 844, theme: 'light' }, { id: 'mobile-dark', width: 390, height: 844, theme: 'dark' }]
+const cases = [{ id: 'desktop-light', width: 1280, height: 900, theme: 'light' }, { id: 'desktop-dark', width: 1280, height: 900, theme: 'dark' }, { id: 'mobile-light', width: 390, height: 844, theme: 'light' }, { id: 'mobile-dark', width: 390, height: 844, theme: 'dark' }, { id: 'mobile-landscape-light', width: 844, height: 390, theme: 'light' }]
 const profiles = new Map(), tokens = new Map(), revoked = new Set(), sockets = new Set(), timers = new Set()
 let browser, origin = ''
 const endpoint = name => ENDPOINTS.find(item => item.name === name).path

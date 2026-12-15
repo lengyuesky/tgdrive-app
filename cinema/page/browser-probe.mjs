@@ -18,7 +18,7 @@ const output = process.argv[2] ? join(await realpath(dirname(resolve(process.arg
 if (output === root || output.startsWith(root + '/')) throw new Error('页面测试产物必须放在仓库外的新目录')
 if (process.argv[2]) await mkdir(output)
 const compiled = join(output, 'page'), sampleFile = join(output, '合成视频.mp4')
-const cases = [{ id: 'desktop-light', width: 1280, height: 900, theme: 'light' }, { id: 'desktop-dark', width: 1280, height: 900, theme: 'dark' }, { id: 'mobile-light', width: 390, height: 844, theme: 'light' }, { id: 'mobile-dark', width: 390, height: 844, theme: 'dark' }]
+const cases = [{ id: 'desktop-light', width: 1280, height: 900, theme: 'light' }, { id: 'desktop-dark', width: 1280, height: 900, theme: 'dark' }, { id: 'mobile-light', width: 390, height: 844, theme: 'light' }, { id: 'mobile-dark', width: 390, height: 844, theme: 'dark' }, { id: 'mobile-landscape-light', width: 844, height: 390, theme: 'light' }]
 const libraryId = '1'.repeat(32), itemGuid = 'd'.repeat(32), mediaGuids = ['a'.repeat(32), 'b'.repeat(32), 'c'.repeat(32)]
 const labels = ['4K 中字', '1080P 第1段', '1080P 第2段']
 const profiles = new Map(), tokens = new Map(), tickets = new Map(), sockets = new Set()

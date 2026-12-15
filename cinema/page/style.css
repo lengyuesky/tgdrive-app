@@ -216,7 +216,7 @@ dialog::backdrop { background: var(--tg-overlay); }
 }
 
 /* ===== 手机：全屏海报墙、简洁顶栏、底部标签栏、详情全屏推入 ===== */
-@media (max-width: 768px) {
+@media (max-width: 768px), (pointer: coarse) {
   #app { display: flex; flex-direction: column; }
   .sidebar, .desktop-only { display: none !important; }
   .mobile-only { display: inline-flex; }
@@ -319,6 +319,10 @@ dialog::backdrop { background: var(--tg-overlay); }
   .play-options { bottom: 70px; max-height: calc(100% - 90px); }
   .big-play { width: 50px; height: 50px; }
   .next-countdown { bottom: 90px; }
+}
+@media (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  /* 横屏 iPhone 仍保留 44px 触控高度；控制栏可换行，不以高度换小热区。 */
+  .control-row .icon-button { min-height: 44px; }
 }
 @keyframes cinema-push-in { from { transform: translateX(100%); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) {
