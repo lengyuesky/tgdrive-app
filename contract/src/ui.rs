@@ -18,6 +18,12 @@ pub struct ImmersiveRequest {
     pub background: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "types", derive(ts_rs::TS))]
+pub struct SetBackDepthRequest {
+    pub depth: u8,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
 pub struct TitleRequest {
@@ -68,6 +74,8 @@ pub struct TaskProgress {
 pub enum UiRequest {
     #[serde(rename = "ui.set_immersive")]
     SetImmersive(ImmersiveRequest),
+    #[serde(rename = "ui.set_back_depth")]
+    SetBackDepth(SetBackDepthRequest),
     #[serde(rename = "ui.set_title")]
     SetTitle(TitleRequest),
     #[serde(rename = "ui.pick_directory")]
@@ -103,6 +111,8 @@ pub enum UiResult {
 #[serde(tag = "event", content = "data")]
 #[cfg_attr(feature = "types", derive(ts_rs::TS))]
 pub enum UiNotice {
+    #[serde(rename = "ui.back")]
+    Back,
     #[serde(rename = "ui.theme_changed")]
     ThemeChanged { theme: Theme },
     #[serde(rename = "ui.task_cancel")]
@@ -150,6 +160,20 @@ mod tests {
     }
 
     #[test]
+    fn back_depth_is_bounded_and_zero_is_valid() {
+        let request = UiRequest::SetBackDepth(SetBackDepthRequest { depth: 0 });
+        assert!(crate::validation::validate_ui_request(&request).is_ok());
+        let request = UiRequest::SetBackDepth(SetBackDepthRequest {
+            depth: crate::http::MAX_UI_BACK_DEPTH as u8,
+        });
+        assert!(crate::validation::validate_ui_request(&request).is_ok());
+        let request = UiRequest::SetBackDepth(SetBackDepthRequest {
+            depth: crate::http::MAX_UI_BACK_DEPTH as u8 + 1,
+        });
+        assert!(crate::validation::validate_ui_request(&request).is_err());
+    }
+
+    #[test]
     fn authorization_is_a_ui_message_not_a_backend_http_request() {
         let request = UiRequest::RequestScope(ScopeAuthorizationRequest {
             reason: "选择取材目录".into(),
@@ -173,6 +197,17 @@ mod tests {
                 "method":"ui.set_immersive", "params":{"active":true}
             })
         );
+        let request = UiRequest::SetBackDepth(SetBackDepthRequest { depth: 2 });
+        assert_eq!(
+            serde_json::to_value(request).unwrap(),
+            serde_json::json!({"method":"ui.set_back_depth", "params":{"depth":2}})
+        );
+        let notice = UiNotice::Back;
+        assert_eq!(
+            serde_json::to_value(notice).unwrap(),
+            serde_json::json!({"event":"ui.back"})
+        );
+
         let notice = UiNotice::ThemeChanged { theme: Theme::Dark };
         assert_eq!(
             serde_json::to_value(notice).unwrap(),

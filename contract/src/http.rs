@@ -63,6 +63,7 @@ capabilities! {
     "backend.external" => true,
     "cache.objects" => true,
     "ui.set_immersive" => true,
+    "ui.set_back_depth" => false,
     "ui.set_title" => true,
     "ui.pick_directory" => true,
     "ui.request_scope" => true,
@@ -92,6 +93,7 @@ limits! {
     MAX_PACKAGE_TARGETS => 16,
     SHA256_HEX_BYTES => 64,
     MAX_UI_TITLE_BYTES => 120,
+    MAX_UI_BACK_DEPTH => 16,
     MAX_AUTHORIZATION_REASON_BYTES => 800,
     MAX_TASK_TITLE_BYTES => 160,
     MAX_TASK_ID_BYTES => 64,
@@ -352,6 +354,7 @@ mod tests {
         assert_eq!(requirements.len(), CAPABILITIES.len());
         assert!(requirements["cache.objects"]);
         assert!(!requirements["kv.device"]);
+        assert!(!requirements["ui.set_back_depth"]);
         assert!(!CAPABILITIES.contains(&"scope.request"));
         assert!(
             !ENDPOINTS

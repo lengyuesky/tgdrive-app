@@ -7,7 +7,7 @@ rust-version.workspace = true
 description = "应用后端的通用宿主客户端与受信任 Unix HTTP 入口"
 
 [dependencies]
-tgdrive-contract = { path = "../contract", version = "=1.0.0" }
+tgdrive-contract = { path = "../contract", version = "=1.1.0" }
 serde.workspace = true
 serde_json.workspace = true
 base64 = "0.22.1"

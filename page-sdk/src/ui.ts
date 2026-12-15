@@ -10,6 +10,11 @@ export class PageUi {
   private readonly pending = new Map<string, { resolve: (value: C.UiValue) => void; reject: (error: unknown) => void; cleanup: () => void }>()
   private readonly listeners = new Set<NoticeListener>()
   private readonly closeHandlers = new Set<BeforeCloseHandler>()
+  private readonly backHandlers: Array<{ close: () => void | Promise<void> }> = []
+  private backReportedDepth = 0
+  private backSyncing = false
+  private backSyncRequested = false
+  private backSupported = true
   private dialog = false
   private closed = false
   private readonly receive: (event: MessageEvent) => void
@@ -29,6 +34,7 @@ export class PageUi {
       } else if (message.type === 'notice' && message.notice && typeof message.notice === 'object') {
         for (const listener of this.listeners) void Promise.resolve().then(() => listener(message.notice)).catch(() => {})
         if (message.notice.event === 'ui.before_close') void this.beforeCloseNotice(message.notice.data)
+        if (message.notice.event === 'ui.back') this.handleBackNotice()
       }
     }
     frame.addEventListener('message', this.receive)
@@ -54,6 +60,23 @@ export class PageUi {
       try { this.frame.parent.postMessage(message, this.context.host_origin) } catch { cancel(new SdkError('界面消息发送失败')) }
     })
   }
+  /** 登记一个应用内层的返回处理器；调用释放函数表示应用自身已经关闭此层。 */
+  registerBackHandler(close: () => void | Promise<void>): () => void {
+    if (this.closed) return () => {}
+    if (this.backHandlers.length >= LIMITS.MAX_UI_BACK_DEPTH) throw new SdkError('应用内返回层级超过契约上限')
+    const entry = { close }
+    this.backHandlers.push(entry)
+    this.syncBackDepth()
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      const index = this.backHandlers.indexOf(entry)
+      if (index < 0) return
+      this.backHandlers.splice(index, 1)
+      this.syncBackDepth()
+    }
+  }
   async setImmersive(params: C.ImmersiveRequest, options?: RequestOptions): Promise<void> { await this.ack({ method: 'ui.set_immersive', params }, options) }
   async setTitle(params: C.TitleRequest, options?: RequestOptions): Promise<void> { await this.ack({ method: 'ui.set_title', params }, options) }
   async pickDirectory(params: C.PickDirectoryRequest, options?: RequestOptions): Promise<C.FileNode | null> {
@@ -74,7 +97,40 @@ export class PageUi {
   dispose(): void {
     this.closed = true; this.frame.removeEventListener('message', this.receive)
     for (const request of this.pending.values()) { request.cleanup(); request.reject(new SdkError('界面通道已关闭')) }
-    this.pending.clear(); this.listeners.clear(); this.closeHandlers.clear()
+    this.pending.clear(); this.listeners.clear(); this.closeHandlers.clear(); this.backHandlers.length = 0
+  }
+  private syncBackDepth(): void {
+    if (this.closed || !this.backSupported) return
+    this.backSyncRequested = true
+    if (this.backSyncing) return
+    this.backSyncing = true
+    void this.flushBackDepth()
+  }
+  private async flushBackDepth(): Promise<void> {
+    try {
+      while (this.backSyncRequested && !this.closed && this.backSupported) {
+        this.backSyncRequested = false
+        const depth = this.backHandlers.length
+        if (depth === this.backReportedDepth) continue
+        try {
+          await this.ack({ method: 'ui.set_back_depth', params: { depth } }, { signal: AbortSignal.timeout(2000) })
+          this.backReportedDepth = depth
+        } catch (error) {
+          if (error instanceof HostError && error.code === 'capability_unavailable') this.backSupported = false
+          break
+        }
+        if (this.backHandlers.length !== depth) this.backSyncRequested = true
+      }
+    } finally {
+      this.backSyncing = false
+      if (this.backSyncRequested && !this.closed && this.backSupported) this.syncBackDepth()
+    }
+  }
+  private handleBackNotice(): void {
+    const entry = this.backHandlers.pop()
+    if (!entry) return
+    this.syncBackDepth()
+    void Promise.resolve().then(entry.close).catch(() => {})
   }
   private async ack(request: C.UiRequest, options?: RequestOptions): Promise<void> {
     const value = await this.request(request, options)

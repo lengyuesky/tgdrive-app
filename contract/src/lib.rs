@@ -40,9 +40,9 @@ pub struct ContractVersion {
     pub minor: u16,
 }
 
-pub const CONTRACT_VERSION: ContractVersion = ContractVersion { major: 1, minor: 0 };
-pub const PACKAGE_FORMAT: ContractVersion = CONTRACT_VERSION;
-pub const CATALOG_FORMAT: ContractVersion = CONTRACT_VERSION;
+pub const CONTRACT_VERSION: ContractVersion = ContractVersion { major: 1, minor: 1 };
+pub const PACKAGE_FORMAT: ContractVersion = ContractVersion { major: 1, minor: 0 };
+pub const CATALOG_FORMAT: ContractVersion = ContractVersion { major: 1, minor: 0 };
 
 /// 字节数量在线上总是十进制字符串；不使用 JSON 大整数或隐式浮点转换。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

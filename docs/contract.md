@@ -1,6 +1,6 @@
 # 宿主与应用契约，第 1 版
 
-契约版本：**1.0**。Rust 契约库版本：**1.0.0**。应用包格式与目录索引格式：**1.0**。
+契约版本：**1.1**。Rust 契约库版本：**1.1.0**。应用包格式与目录索引格式：**1.0**。
 
 本文和 `contract/` 是本次平台重写的契约，不是旧页面应用 API v1/v2 的兼容层。旧 SDK、旧包、旧目录索引和旧应用数据不接入此协议。首次切换清除旧应用平台的数据，但不改变网盘文件；以后新平台自身的普通更新保留应用数据。
 
@@ -72,7 +72,7 @@ v1 的宿主必须实现本文的基础运行时、目录授权、通用文件�
 | 数据与事件 | `kv.cas`、`events.sse`、`cache.objects` |
 | 非必备扩展 | `kv.device`，仅支持此扩展的宿主提供设备 KV |
 | 后端 | `backend.proxy`、`backend.keepalive`、`backend.external` |
-| 界面 | `ui.set_immersive`、`ui.set_title`、`ui.pick_directory`、`ui.request_scope`、`ui.task`、`ui.close`、`ui.theme_changed` |
+| 界面 | `ui.set_immersive`、`ui.set_back_depth`、`ui.set_title`、`ui.pick_directory`、`ui.request_scope`、`ui.task`、`ui.close`、`ui.theme_changed` |
 
 名称 1～80 字节，小写字母开头，仅含小写字母、数字、点、下划线、短横线；必需列表不得重复。后续新增同 major 能力仍使用独立名称，不能把某应用 ID 当能力名。
 
@@ -834,6 +834,7 @@ postMessage 没有 HTTP/RPC/字节传输桥，也不提供 MessagePort 数据面
 | UiRequest.method | 参数/结果 | 行为 |
 |---|---|---|
 | `ui.set_immersive` | {active,background?} → acknowledged | background 仅六位 #RRGGBB，不接受 URL/CSS/透明色；宿主布局完成后应答，不调用 Fullscreen API |
+| `ui.set_back_depth` | {depth} → acknowledged | 可选能力；depth 是系统返回应先关闭的应用内层数，整数 0～16。宿主统一在顶层文档代管这些历史项，并在系统返回时发送 `ui.back`；应用自行关闭时 SDK 会更新 depth。应用不得自行 pushState 表示应用内层级。 |
 | `ui.set_title` | {title} → acknowledged | 非空纯文本，最多 120 字节，不作为 HTML |
 | `ui.pick_directory` | {initial_id?} → directory{directory:FileNode\|null} | 用户选择一目录；取消为 null，选择不授予读取/写入 |
 | `ui.request_scope` | ScopeAuthorizationRequest={reason,preferred_access} → authorization{scope:ScopeInfo\|null} | reason 非空最多 800 字节；宿主授权对话框，最终主人确认；取消为 null，应用不能自行确认 |
@@ -841,9 +842,11 @@ postMessage 没有 HTTP/RPC/字节传输桥，也不提供 MessagePort 数据面
 | `ui.close` | 无 params → acknowledged | 宿主离开应用页面，先进行 before_close 流程 |
 | `ui.closed` | {close_id} → acknowledged | 应用已经完成 before_close 保存的界面确认，不含保存的数据 |
 
+`ui.set_back_depth.depth` 是当前绝对深度而非增量。宿主收到有效报告后必须以报告值替换该页面已登记的深度：增加时在顶层文档压入对应数量的同 URL 历史项，减少时静默回收差额；重复值必须幂等。系统 popstate 时宿主先关闭自身最上层弹层；没有宿主弹层且应用深度大于零时消耗一项并发出一次 `ui.back`，深度为零时按通常流程离开应用。宿主不得等待应用对 `ui.back` 的确认；若此前报告迟到或状态不一致，应用的下一份有效绝对深度报告必须重新对账，不能因旧请求或旧深度阻塞。
+
 响应 type=response，带原 id，result 为 `{status:"ok",value:UiValue}` 或 `{status:"error",error:ApiError}`。同一页面最多 32 个待应答界面请求，普通 UI 最大 5 分钟；同一时间只开一个选择/授权窗口。未知方法返回 capability_unavailable，不当作文件请求执行。
 
-通知 type=notice：ui.theme_changed{theme:light/dark}；ui.task_cancel{task_id}；ui.before_close{close_id,deadline_ms:2000}。关闭/切换前页面通过直接 HTTP 保存进度，最多 2 秒后宿主继续关闭，强制关闭浏览器不保证最后一笔保存。
+通知 type=notice：ui.theme_changed{theme:light/dark}；ui.task_cancel{task_id}；ui.before_close{close_id,deadline_ms:2000}；ui.back（无 data，宿主已消耗一条应用内历史项，应用应关闭最上层并重新报告 depth）。页面 SDK 提供 `registerBackHandler(close)`：每个可返回/关闭的界面层登记关闭函数并在应用自行关闭时调用返回的释放函数；SDK 负责合并并报告 depth。旧宿主返回 capability_unavailable 时 SDK 静默退化，完全不做历史管理，应用不得因此提高最低 contract.minor。应用不得在沙箱 iframe 中自行 pushState 表示内部层级；所有应用层级的返回历史由宿主顶层文档统一代管。关闭/切换前页面通过直接 HTTP 保存进度，最多 2 秒后宿主继续关闭，强制关闭浏览器不保证最后一笔保存。
 
 宿主外壳在保存宽限结束后、移除 iframe 时，使用 LaunchPageResponse.bootstrap.session_token 调用 DELETE `/admin/api/apps/v1/self/session`，仅撤销该页面而不是整个安装 generation。页面 SDK 主动关闭时先保存，再通过 ui.close 请求外壳关闭；也可先用当前页面令牌调用 DELETE 独立撤销能力，ui.close/ui.closed 仍只负责当前界面的退出确认，不恢复 HTTP 能力。重复关闭得到 401 session_expired/unauthorized 可视为会话已不可用，不应回退成撤销整个应用。该 DELETE 不经 postMessage 转发，不增加界面 RPC 或能力名。
 

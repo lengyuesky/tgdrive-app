@@ -170,6 +170,11 @@ pub fn validate_ui_request(request: &crate::ui::UiRequest) -> Result<()> {
                 ));
             }
         }
+        UiRequest::SetBackDepth(value) => {
+            if value.depth as u64 > MAX_UI_BACK_DEPTH {
+                return Err(failure("ui.back_depth", "应用内返回层级超过契约上限"));
+            }
+        }
         UiRequest::SetTitle(value) => {
             if !text(&value.title, MAX_UI_TITLE_BYTES as usize, false) {
                 return Err(failure(

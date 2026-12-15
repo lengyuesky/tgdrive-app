@@ -186,9 +186,13 @@ fn compatibility_is_minimum_minor_plus_required_capabilities() {
     );
     manifest.contract.minor = 1;
     assert_eq!(
-        check_manifest_compatibility(&manifest, CONTRACT_VERSION, CAPABILITIES)
-            .unwrap_err()
-            .code,
+        check_manifest_compatibility(
+            &manifest,
+            ContractVersion { major: 1, minor: 0 },
+            CAPABILITIES,
+        )
+        .unwrap_err()
+        .code,
         error_code::INCOMPATIBLE_CONTRACT
     );
     manifest.contract.minor = 0;
@@ -287,7 +291,7 @@ fn catalog_preserves_older_versions_for_older_hosts() {
     let parsed = parse_catalog_for_host(
         &serde_json::to_vec(&all).unwrap(),
         "example/apps",
-        CONTRACT_VERSION,
+        ContractVersion { major: 1, minor: 0 },
         CAPABILITIES,
     )
     .unwrap();

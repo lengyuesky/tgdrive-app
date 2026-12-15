@@ -207,7 +207,7 @@ mod tests {
     #[test]
     fn public_origin_is_pathless_and_matches_the_forward_base() {
         let start = start();
-        let mut value = serde_json::json!({"contract":{"major":1,"minor":0},"app_id":"example","caller":"external","entry":"prefix","request_id":"r1","original_uri":"/api","public_origin":"https://example.invalid","public_base_url":"https://example.invalid/admin/api/apps/v1/services/example","client_ip":null});
+        let mut value = serde_json::json!({"contract":{"major":1,"minor":1},"app_id":"example","caller":"external","entry":"prefix","request_id":"r1","original_uri":"/api","public_origin":"https://example.invalid","public_base_url":"https://example.invalid/admin/api/apps/v1/services/example","client_ip":null});
         let parse = |value: &serde_json::Value| {
             let mut headers = http::HeaderMap::new();
             headers.insert(
@@ -243,7 +243,7 @@ mod tests {
     #[test]
     fn rejects_duplicates_and_external_owner_impersonation() {
         let start = start();
-        let mut value = serde_json::json!({"contract":{"major":1,"minor":0},"app_id":"example","caller":"owner","entry":"root","request_id":"r1","original_uri":"/api","public_origin":"https://example.invalid","public_base_url":"https://example.invalid","client_ip":null});
+        let mut value = serde_json::json!({"contract":{"major":1,"minor":1},"app_id":"example","caller":"owner","entry":"root","request_id":"r1","original_uri":"/api","public_origin":"https://example.invalid","public_base_url":"https://example.invalid","client_ip":null});
         let mut headers = http::HeaderMap::new();
         headers.insert(
             FORWARD_CONTEXT_HEADER,

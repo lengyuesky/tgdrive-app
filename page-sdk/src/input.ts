@@ -26,6 +26,7 @@ export function validateUiRequest(request: UiRequest): UiRequest {
       valid = color == null || color.length === LIMITS.IMMERSIVE_COLOR_BYTES && new RegExp(`^#[0-9A-Fa-f]{${LIMITS.IMMERSIVE_COLOR_HEX_DIGITS}}$`).test(color)
       break
     }
+    case 'ui.set_back_depth': valid = Number.isInteger(request.params.depth) && request.params.depth >= 0 && request.params.depth <= LIMITS.MAX_UI_BACK_DEPTH; break
     case 'ui.set_title': valid = text(request.params.title, LIMITS.MAX_UI_TITLE_BYTES); break
     case 'ui.pick_directory': valid = request.params.initial_id == null || validNodeId(request.params.initial_id); break
     case 'ui.request_scope': valid = text(request.params.reason, LIMITS.MAX_AUTHORIZATION_REASON_BYTES); break

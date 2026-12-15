@@ -486,6 +486,8 @@ export type ScopeUpdateRequest = { expected_revision: string, scope: DirectorySc
 
 export type SessionRefreshResponse = { session_token: string, expires_at: Timestamp, };
 
+export type SetBackDepthRequest = { depth: number, };
+
 export type SizeBounds = { min?: ByteCount | null, max?: ByteCount | null, };
 
 export type SortOrder = "asc" | "desc";
@@ -534,9 +536,9 @@ export type TitleRequest = { title: string, };
 
 export type UiMessage = { "type": "request", channel: string, nonce: string, id: string, request: UiRequest, } | { "type": "response", channel: string, nonce: string, id: string, result: UiResult, } | { "type": "notice", channel: string, nonce: string, notice: UiNotice, };
 
-export type UiNotice = { "event": "ui.theme_changed", "data": { theme: Theme, } } | { "event": "ui.task_cancel", "data": { task_id: string, } } | { "event": "ui.before_close", "data": { close_id: string, deadline_ms: number, } };
+export type UiNotice = { "event": "ui.back" } | { "event": "ui.theme_changed", "data": { theme: Theme, } } | { "event": "ui.task_cancel", "data": { task_id: string, } } | { "event": "ui.before_close", "data": { close_id: string, deadline_ms: number, } };
 
-export type UiRequest = { "method": "ui.set_immersive", "params": ImmersiveRequest } | { "method": "ui.set_title", "params": TitleRequest } | { "method": "ui.pick_directory", "params": PickDirectoryRequest } | { "method": "ui.request_scope", "params": ScopeAuthorizationRequest } | { "method": "ui.task", "params": TaskProgress } | { "method": "ui.close" } | { "method": "ui.closed", "params": { close_id: string, } };
+export type UiRequest = { "method": "ui.set_immersive", "params": ImmersiveRequest } | { "method": "ui.set_back_depth", "params": SetBackDepthRequest } | { "method": "ui.set_title", "params": TitleRequest } | { "method": "ui.pick_directory", "params": PickDirectoryRequest } | { "method": "ui.request_scope", "params": ScopeAuthorizationRequest } | { "method": "ui.task", "params": TaskProgress } | { "method": "ui.close" } | { "method": "ui.closed", "params": { close_id: string, } };
 
 export type UiResult = { "status": "ok", value: UiValue, } | { "status": "error", error: ApiError, };
 
@@ -552,7 +554,7 @@ export type ValidationError = { code: string, field: string, message: string, };
 
 export const CONTRACT_VERSION = {
   "major": 1,
-  "minor": 0
+  "minor": 1
 } as const;
 export const PACKAGE_FORMAT = {
   "major": 1,
@@ -623,6 +625,7 @@ export const CAPABILITIES = [
   "backend.external",
   "cache.objects",
   "ui.set_immersive",
+  "ui.set_back_depth",
   "ui.set_title",
   "ui.pick_directory",
   "ui.request_scope",
@@ -716,6 +719,7 @@ export const CAPABILITY_REQUIREMENTS = {
   "ui.close": true,
   "ui.pick_directory": true,
   "ui.request_scope": true,
+  "ui.set_back_depth": false,
   "ui.set_immersive": true,
   "ui.set_title": true,
   "ui.task": true,
@@ -831,6 +835,7 @@ export const LIMITS = {
   "MAX_TASK_PROGRESS": 4294967295,
   "MAX_TASK_TITLE_BYTES": 160,
   "MAX_TIMESTAMP_MILLIS": 9007199254740991,
+  "MAX_UI_BACK_DEPTH": 16,
   "MAX_UI_REQUESTS": 32,
   "MAX_UI_TITLE_BYTES": 120,
   "MAX_UNIX_SOCKET_PATH_BYTES": 107,
