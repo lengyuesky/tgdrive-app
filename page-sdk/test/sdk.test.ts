@@ -183,21 +183,23 @@ describe('界面消息与事件流', () => {
     expect(messages).toHaveLength(2)
     releaseSecond(); releaseFirst()
   })
-  it('关闭前清理本 iframe 自己创建的 pushState 项，再确认保存完成', async () => {
+  it.each([1, 4])('关闭前等待保存，再确认完成；联合历史 length=%i 时也不回退', async length => {
     const { app, frame, messages, response, target, parent, bootstrap } = fixture(vi.fn(async () => json(node)) as unknown as typeof fetch)
     const history = frame.history as unknown as { length: number; go: (steps: number) => void }
-    history.length = 4
-    const closeHandler = vi.fn()
+    // 新增的项可能由宿主创建，甚至已成为前进条目，不能据此计算 iframe 的历史。
+    history.length = length
+    let finishSave!: () => void
+    const saved = new Promise<void>(resolve => { finishSave = resolve })
+    const closeHandler = vi.fn(() => saved)
     app.ui.beforeClose(closeHandler)
     const notice = new Event('message')
     Object.assign(notice, { source: parent, origin: bootstrap.host_origin, data: { type: 'notice', channel: UI_CHANNEL, nonce: bootstrap.ui_nonce, notice: { event: 'ui.before_close', data: { close_id: 'close-1', deadline_ms: 2000 } } } })
     target.dispatchEvent(notice)
-    await vi.waitFor(() => expect(history.go).toHaveBeenCalledWith(-3))
-    expect(closeHandler).toHaveBeenCalledOnce()
+    await vi.waitFor(() => expect(closeHandler).toHaveBeenCalledOnce())
     expect(messages).toHaveLength(0)
-    history.length = 1
-    target.dispatchEvent(new Event('popstate'))
+    finishSave()
     await vi.waitFor(() => expect(messages).toHaveLength(1))
+    expect(history.go).not.toHaveBeenCalled()
     expect(messages[0]).toMatchObject({ type: 'request', request: { method: 'ui.closed', params: { close_id: 'close-1' } } })
     response((messages[0] as Extract<UiMessage, { type: 'request' }>).id)
   })
